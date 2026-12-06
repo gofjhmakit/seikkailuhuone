@@ -13,3 +13,6 @@ app/gen/
 *.keystore
 *.jks
 *.p12
+
+# local screenshots
+.shots/

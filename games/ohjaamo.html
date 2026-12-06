@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ohjaamo</title>
+<link rel="stylesheet" href="../seikkailu.css">
+<link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+<style>
+  #rig { position: absolute; left: 0; top: 0; width: 1024px; height: 600px; }
+  #space { position: absolute; left: 0; top: 0; width: 1024px; height: 310px; }
+  #stage svg.layer { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<!-- Ohjaamo: the player sits in an astronaut's seat. Layers, back to front:
+     canvas #space (stars) -> svg #fx (things outside the window) -> svg #cockpit
+     (window frame with see-through panes, the dashboard and every control).
+     All controls are built in JS below so their positions live in one place. -->
+<div id="stage">
+ <div id="rig">
+  <canvas id="space" width="1024" height="310"></canvas>
+
+  <svg id="fx" class="layer" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <g id="beams" opacity="0">
+      <polygon points="440,304 250,30 450,30" fill="#fff3b0" opacity="0.6"/>
+      <polygon points="584,304 574,30 774,30" fill="#fff3b0" opacity="0.6"/>
+    </g>
+    <g id="world"></g>
+    <g id="dinoLayer"></g>
+    <g id="chickenLayer"></g>
+    <!-- dino nose print on the glass; the wipers clean it -->
+    <g id="smudge" opacity="0">
+      <ellipse cx="498" cy="196" rx="14" ry="9" fill="#e9f0ff" opacity="0.7"/>
+      <ellipse cx="528" cy="196" rx="14" ry="9" fill="#e9f0ff" opacity="0.7"/>
+      <path d="M470 232 q42 26 84 0" fill="none" stroke="#e9f0ff" stroke-width="9" opacity="0.5"/>
+      <ellipse cx="512" cy="196" rx="54" ry="40" fill="#e9f0ff" opacity="0.06"/>
+    </g>
+    <g id="wipers">
+      <g id="wiperL" transform="translate(436,302) rotate(-86)">
+        <line x1="0" y1="0" x2="0" y2="-196" stroke="#1c1f33" stroke-width="6"/>
+        <line x1="0" y1="-60" x2="0" y2="-204" stroke="#0f1020" stroke-width="11"/>
+        <circle cx="0" cy="0" r="9" fill="#4a5078"/>
+      </g>
+      <g id="wiperR" transform="translate(604,302) rotate(-86)">
+        <line x1="0" y1="0" x2="0" y2="-196" stroke="#1c1f33" stroke-width="6"/>
+        <line x1="0" y1="-60" x2="0" y2="-204" stroke="#0f1020" stroke-width="11"/>
+        <circle cx="0" cy="0" r="9" fill="#4a5078"/>
+      </g>
+    </g>
+    <g id="shield" opacity="0">
+      <rect x="40" y="20" width="944" height="290" fill="#7cc0ff" opacity="0.18"/>
+      <path d="M90 300 Q512 -80 934 300" fill="none" stroke="#cfe8ff" stroke-width="5" opacity="0.6"/>
+      <path d="M180 300 Q512 40 844 300" fill="none" stroke="#cfe8ff" stroke-width="3" opacity="0.45"/>
+    </g>
+  </svg>
+
+  <svg id="cockpit" class="layer" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <!-- window frame: the whole screen with three see-through panes cut out (evenodd) -->
+    <path fill="#3a3f5c" fill-rule="evenodd" d="M0 0 H1024 V600 H0 Z
+      M64 96 L318 42 L318 304 L84 304 Z
+      M342 36 L682 36 L682 304 L342 304 Z
+      M706 42 L960 96 L940 304 L706 304 Z"/>
+    <g fill="none" stroke="#5a6088" stroke-width="7">
+      <path d="M64 96 L318 42 L318 304 L84 304 Z"/>
+      <path d="M342 36 L682 36 L682 304 L342 304 Z"/>
+      <path d="M706 42 L960 96 L940 304 L706 304 Z"/>
+    </g>
+    <g fill="#6b7099">
+      <circle cx="330" cy="70" r="4"/><circle cx="330" cy="150" r="4"/><circle cx="330" cy="230" r="4"/>
+      <circle cx="694" cy="70" r="4"/><circle cx="694" cy="150" r="4"/><circle cx="694" cy="230" r="4"/>
+    </g>
+    <!-- beacon on the roof -->
+    <circle id="beaconGlow" cx="512" cy="24" r="34" fill="#ffb43d" opacity="0"/>
+    <path id="beaconDome" d="M494 32 A18 18 0 0 1 530 32 Z" fill="#8a4a24" stroke="#2a2440" stroke-width="3"/>
+    <rect x="488" y="30" width="48" height="6" rx="3" fill="#2a2440"/>
+
+    <!-- dashboard -->
+    <path d="M0 318 Q512 290 1024 318 L1024 600 L0 600 Z" fill="#2b2f4a"/>
+    <path d="M0 318 Q512 290 1024 318" fill="none" stroke="#4a5078" stroke-width="7"/>
+    <rect x="18" y="324" width="318" height="276" rx="18" fill="#353a5a" stroke="#23263c" stroke-width="3"/>
+    <rect x="346" y="320" width="334" height="280" rx="18" fill="#353a5a" stroke="#23263c" stroke-width="3"/>
+    <rect x="690" y="324" width="316" height="276" rx="18" fill="#353a5a" stroke="#23263c" stroke-width="3"/>
+
+    <!-- screens (contents are filled by JS) -->
+    <rect x="186" y="334" width="136" height="70" rx="9" fill="#0e1a2a" stroke="#5e6690" stroke-width="4"/>
+    <rect x="360" y="330" width="306" height="58" rx="10" fill="#0e1a2a" stroke="#5e6690" stroke-width="4"/>
+    <text id="msg" x="513" y="368" text-anchor="middle" font-family="Courier New, monospace" font-size="23" font-weight="700" fill="#7dffb0">HEI ASTRONAUTTI!</text>
+    <rect x="704" y="330" width="158" height="80" rx="9" fill="#0e1a2a" stroke="#5e6690" stroke-width="4"/>
+    <rect x="872" y="330" width="120" height="80" rx="9" fill="#0e1a2a" stroke="#5e6690" stroke-width="4"/>
+
+    <g id="controls"></g>
+
+    <!-- helmet visor rim: the player is looking out from inside a space helmet -->
+    <path fill="#0b0914" fill-rule="evenodd" d="M0 0 H1024 V600 H0 Z
+      M52 4 H972 A48 48 0 0 1 1020 52 V548 A48 48 0 0 1 972 596 H52 A48 48 0 0 1 4 548 V52 A48 48 0 0 1 52 4 Z"/>
+    <path d="M40 140 Q50 40 150 22" fill="none" stroke="#ffffff" stroke-width="6" opacity="0.08"/>
+  </svg>
+ </div>
+
+  <!-- art sheet (hidden); the engine clones from it -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <!-- chicken in a space helmet, centred on (0,0), facing right -->
+    <g id="artChicken">
+      <g transform="translate(-57,-60)">
+        <path d="M18 60 q-22 -10 -28 -32 q26 4 34 22 Z" fill="#fff7e6" stroke="#b07a3c" stroke-width="3"/>
+        <ellipse cx="46" cy="60" rx="38" ry="30" fill="#fff7e6" stroke="#b07a3c" stroke-width="4"/>
+        <path data-part="wing" d="M44 50 q22 -6 30 10 q-14 12 -30 4 Z" fill="#f3e7cc" stroke="#b07a3c" stroke-width="3"/>
+        <circle cx="78" cy="36" r="20" fill="#fff7e6" stroke="#b07a3c" stroke-width="4"/>
+        <path d="M68 18 q4 -12 10 -2 q6 -12 10 0 q6 -10 8 2 Z" fill="#e8452f" stroke="#8a5a2b" stroke-width="2"/>
+        <path d="M96 36 l16 -4 l-14 12 Z" fill="#ffb43d" stroke="#8a5a2b" stroke-width="2"/>
+        <path d="M92 48 q5 10 -4 13 q-6 -2 -4 -13 Z" fill="#e8452f"/>
+        <circle cx="82" cy="32" r="3.5" fill="#2a2440"/>
+        <line x1="40" y1="88" x2="36" y2="106" stroke="#ffb43d" stroke-width="4"/>
+        <line x1="56" y1="88" x2="60" y2="106" stroke="#ffb43d" stroke-width="4"/>
+        <path d="M36 106 l-8 4 M36 106 l8 4 M60 106 l-8 4 M60 106 l8 4" fill="none" stroke="#ffb43d" stroke-width="3"/>
+        <circle cx="80" cy="34" r="32" fill="#cfe8ff" fill-opacity="0.22" stroke="#ffffff" stroke-opacity="0.75" stroke-width="3"/>
+        <path d="M60 14 q10 -8 22 -8" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.8"/>
+      </g>
+    </g>
+
+    <!-- dino coming straight at the window, centred on (0,0) -->
+    <g id="artDino">
+      <g data-part="body">
+        <ellipse cx="0" cy="110" rx="74" ry="58" fill="#5fbf5a" stroke="#2f7d32" stroke-width="5"/>
+        <ellipse cx="-66" cy="82" rx="16" ry="22" fill="#6fd06a" stroke="#2f7d32" stroke-width="4" transform="rotate(-30 -66 82)"/>
+        <ellipse cx="66" cy="82" rx="16" ry="22" fill="#6fd06a" stroke="#2f7d32" stroke-width="4" transform="rotate(30 66 82)"/>
+        <polygon points="-50,-58 -36,-92 -20,-64" fill="#ffb43d" stroke="#c46a1c" stroke-width="3"/>
+        <polygon points="-16,-68 0,-104 16,-68" fill="#ffb43d" stroke="#c46a1c" stroke-width="3"/>
+        <polygon points="20,-64 36,-92 50,-58" fill="#ffb43d" stroke="#c46a1c" stroke-width="3"/>
+        <ellipse cx="0" cy="0" rx="90" ry="72" fill="#6fd06a" stroke="#2f7d32" stroke-width="6"/>
+        <ellipse cx="-50" cy="30" rx="15" ry="9" fill="#ff9fb0" opacity="0.7"/>
+        <ellipse cx="50" cy="30" rx="15" ry="9" fill="#ff9fb0" opacity="0.7"/>
+        <g data-part="eyes">
+          <circle cx="-32" cy="-16" r="21" fill="#ffffff" stroke="#2f7d32" stroke-width="4"/>
+          <circle cx="32" cy="-16" r="21" fill="#ffffff" stroke="#2f7d32" stroke-width="4"/>
+          <circle cx="-28" cy="-13" r="9" fill="#2a2440"/><circle cx="28" cy="-13" r="9" fill="#2a2440"/>
+          <circle cx="-25" cy="-17" r="3" fill="#ffffff"/><circle cx="31" cy="-17" r="3" fill="#ffffff"/>
+        </g>
+        <g data-part="xeyes" opacity="0" fill="none" stroke="#2a2440" stroke-width="5">
+          <path d="M-46 -16 q14 -16 28 0 q-14 10 -20 0"/>
+          <path d="M18 -16 q14 -16 28 0 q-14 10 -20 0"/>
+        </g>
+        <ellipse cx="-12" cy="16" rx="5" ry="3.5" fill="#2f7d32"/><ellipse cx="12" cy="16" rx="5" ry="3.5" fill="#2f7d32"/>
+        <path d="M-42 34 Q0 66 42 34 Z" fill="#c2405e" stroke="#2f7d32" stroke-width="4"/>
+        <polygon points="-26,38 -18,50 -10,40" fill="#ffffff"/><polygon points="10,40 18,50 26,38" fill="#ffffff"/>
+      </g>
+      <g data-part="dizzy" opacity="0">
+        <polygon points="-70,-100 -64,-88 -51,-87 -61,-78 -58,-65 -70,-72 -82,-65 -79,-78 -89,-87 -76,-88" fill="#ffd264"/>
+        <polygon points="70,-100 76,-88 89,-87 79,-78 82,-65 70,-72 58,-65 61,-78 51,-87 64,-88" fill="#ffd264"/>
+        <polygon points="0,-130 6,-118 19,-117 9,-108 12,-95 0,-102 -12,-95 -9,-108 -19,-117 -6,-118" fill="#ffd264"/>
+      </g>
+    </g>
+
+    <!-- friendly UFO, centred -->
+    <g id="artUfo">
+      <ellipse cx="0" cy="-14" rx="34" ry="30" fill="#cfe8ff" fill-opacity="0.35" stroke="#ffffff" stroke-width="3"/>
+      <circle cx="0" cy="-18" r="14" fill="#7dffb0" stroke="#2f7d32" stroke-width="3"/>
+      <circle cx="-5" cy="-21" r="3.5" fill="#2a2440"/><circle cx="5" cy="-21" r="3.5" fill="#2a2440"/>
+      <path d="M-6 -12 q6 5 12 0" fill="none" stroke="#2a2440" stroke-width="2.5"/>
+      <line x1="0" y1="-32" x2="0" y2="-44" stroke="#2f7d32" stroke-width="3"/><circle cx="0" cy="-46" r="4" fill="#ffd264"/>
+      <g data-part="arm"><line x1="12" y1="-10" x2="28" y2="-30" stroke="#7dffb0" stroke-width="5"/></g>
+      <ellipse cx="0" cy="4" rx="70" ry="20" fill="#9aa0c8" stroke="#4a5078" stroke-width="4"/>
+      <circle cx="-42" cy="6" r="6" fill="#ffd264"/><circle cx="-14" cy="12" r="6" fill="#ff7ab6"/>
+      <circle cx="14" cy="12" r="6" fill="#7dffb0"/><circle cx="42" cy="6" r="6" fill="#7cc0ff"/>
+    </g>
+
+    <!-- comet pointing right (head at +x), centred on the head -->
+    <g id="artComet">
+      <polygon points="-230,-6 0,-20 0,20 -230,6" fill="#7cc0ff" opacity="0.25"/>
+      <polygon points="-150,-4 0,-13 0,13 -150,4" fill="#cfe8ff" opacity="0.45"/>
+      <circle cx="0" cy="0" r="20" fill="#ffffff" stroke="#cfe8ff" stroke-width="5"/>
+      <circle cx="-6" cy="-5" r="3" fill="#2a2440"/><circle cx="6" cy="-5" r="3" fill="#2a2440"/>
+      <path d="M-6 5 q6 5 12 0" fill="none" stroke="#2a2440" stroke-width="2.5"/>
+    </g>
+
+    <!-- space whale facing right, centred -->
+    <g id="artWhale">
+      <path d="M-150 0 q-40 -50 -60 -20 q20 10 10 20 q10 10 -10 20 q20 30 60 -20 Z" fill="#5a7bd8" stroke="#2d3f80" stroke-width="5"/>
+      <path d="M-160 0 Q-100 -90 40 -70 Q140 -56 150 10 Q140 70 20 74 Q-110 74 -160 0 Z" fill="#6f8ff0" stroke="#2d3f80" stroke-width="6"/>
+      <path d="M-120 30 Q0 90 130 30 Q120 66 20 70 Q-90 70 -120 30 Z" fill="#cfe0ff"/>
+      <circle cx="90" cy="-10" r="9" fill="#2a2440"/><circle cx="93" cy="-13" r="3" fill="#ffffff"/>
+      <path d="M100 20 q20 10 36 -4" fill="none" stroke="#2d3f80" stroke-width="4"/>
+      <ellipse cx="80" cy="12" rx="11" ry="6" fill="#ff9fb0" opacity="0.7"/>
+      <path d="M-20 30 q20 30 40 0" fill="#5a7bd8" stroke="#2d3f80" stroke-width="4"/>
+      <g data-part="spout" opacity="0" fill="#cfe8ff">
+        <circle cx="30" cy="-96" r="7"/><circle cx="14" cy="-120" r="6"/><circle cx="46" cy="-122" r="6"/>
+        <circle cx="0" cy="-140" r="5"/><circle cx="60" cy="-142" r="5"/>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<script src="../content/logic.js"></script>
+<script src="../engine/core.js"></script>
+<script src="../engine/anim.js"></script>
+<script src="../engine/audio.js"></script>
+<script src="../engine/celebrate.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = Seik.core, A = Seik.anim, AU = Seik.audio;
+  var L = Seik.logic.ohjaamo, U = Seik.logic.util;
+
+  /* ---------- saved progress ---------- */
+  var KEY = "ohjaamo_state";
+  var st = C.store.get(KEY, null) || {};
+  st.kanat = st.kanat || 0; st.dinot = st.dinot || 0; st.dest = (st.dest || 0) % L.destinations.length; st.matka = st.matka || 0;
+  function save() { C.store.set(KEY, st); }
+
+  /* ---------- small helpers ---------- */
+  function $(id) { return C.$(id); }
+  function setText(el, t) { if (!el) return; if (el.firstChild) el.firstChild.nodeValue = t; else el.appendChild(document.createTextNode(t)); }
+  function stripIds(n) { if (n.removeAttribute) n.removeAttribute("id"); var ch = n.childNodes, i; for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) stripIds(ch[i]); } }
+  function clone(id) { var s = $(id); if (!s) return null; var c = s.cloneNode(true); stripIds(c); return c; }
+  function part(root, name) {
+    if (root.getAttribute && root.getAttribute("data-part") === name) return root;
+    var ch = root.childNodes, i, r;
+    for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) { r = part(ch[i], name); if (r) return r; } }
+    return null;
+  }
+  function remove(n) { try { n.parentNode.removeChild(n); } catch (e) {} }
+  function el(parent, tag, attrs, text) {
+    var e = C.svg(tag, attrs);
+    if (text != null) e.appendChild(document.createTextNode(text));
+    parent.appendChild(e); return e;
+  }
+  function label(parent, x, y, t, size) {
+    return el(parent, "text", { x: x, y: y, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif",
+      "font-size": size || 14, "font-weight": "800", fill: "#cfd3f2" }, t);
+  }
+  function later(ms, fn) { return setTimeout(fn, ms); }
+  /* frequent sounds get a preloaded pool; rare ones load on demand so the old
+     512 MB tablet doesn't hold ~60 Audio objects for one page */
+  var POOLED = ["click", "tap", "naps", "beep", "whir", "cluck", "boing", "twinkle", "pyyh", "musicbox", "ding", "pop", "success"];
+  var pooled = {};
+  (function () { for (var i = 0; i < POOLED.length; i++) pooled[POOLED[i]] = 1; })();
+  function snd(n) { if (pooled[n]) AU.play(n); else AU.playOnce(n); }
+
+  /* pointer position in stage coordinates (the stage is CSS-scaled) */
+  function stagePt(ev) {
+    var t = (ev.touches && ev.touches.length) ? ev.touches[0] : ((ev.changedTouches && ev.changedTouches.length) ? ev.changedTouches[0] : ev);
+    var r = $("stage").getBoundingClientRect();
+    return { x: (t.clientX - r.left) * 1024 / r.width, y: (t.clientY - r.top) * 600 / r.height };
+  }
+  /* drag helper for joystick + slider (mouse and touch, ghost-mousedown ignored) */
+  var lastTouch = 0;
+  function dragify(target, h) {
+    var active = false;
+    function start(ev) {
+      var nowT = A.now();
+      if (ev.type === "mousedown" && nowT - lastTouch < 800) return;
+      if (ev.type === "touchstart") lastTouch = nowT;
+      active = true; AU.unlock();
+      if (ev.preventDefault) ev.preventDefault();
+      h.start(stagePt(ev));
+    }
+    function move(ev) { if (!active) return; if (ev.preventDefault) ev.preventDefault(); h.move(stagePt(ev)); }
+    function end() { if (!active) return; active = false; h.end(); }
+    target.addEventListener("touchstart", start, false); target.addEventListener("mousedown", start, false);
+    document.addEventListener("touchmove", move, false); document.addEventListener("mousemove", move, false);
+    document.addEventListener("touchend", end, false); document.addEventListener("touchcancel", end, false);
+    document.addEventListener("mouseup", end, false);
+  }
+
+  /* ---------- state ---------- */
+  var thr = 0.35, hyper = 0, joyX = 0, joyY = 0;
+  var lightIdx = 0, radioIdx = 0, starIdx = 0, ledMode = 0, countShow = 0, countN = 0;
+  var sw = [false, false, false, false, false];     /* VALOT KILPI PYYHI MUSA MAJAKKA */
+  var busy = {};
+  var smudge = 0, dinoMisses = 0, coverOpen = false, coverTimer = null;
+  function ledColor() { return L.lights[lightIdx].hex; }
+
+  /* ---------- message screen ---------- */
+  var msgTimer = null, idleI = 0;
+  function fitMsg(t) {   /* Courier is ~0.6 em wide; keep any message inside the 290 px screen */
+    $("msg").setAttribute("font-size", "" + Math.min(23, Math.floor(290 / (0.6 * t.length))));
+  }
+  function say(t, ms) {
+    setText($("msg"), t); fitMsg(t);
+    if (msgTimer) clearTimeout(msgTimer);
+    msgTimer = later(ms || 3500, idle);
+  }
+  function idle() { var t = L.idle[idleI++ % L.idle.length]; setText($("msg"), t); fitMsg(t); msgTimer = later(8000, idle); }
+
+  /* ---------- the friend on the small screen ---------- */
+  var alienParts = {}, alienTimer = null;
+  function alien(mode) {
+    var a = alienParts;
+    if (!a.eyeL) return;
+    if (mode === "wow") {
+      C.attr(a.eyeL, { ry: 9, rx: 7 }); C.attr(a.eyeR, { ry: 9, rx: 7 });
+      a.mouth.setAttribute("d", "M924 392 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0");
+    } else if (mode === "happy") {
+      C.attr(a.eyeL, { ry: 2.5, rx: 6 }); C.attr(a.eyeR, { ry: 2.5, rx: 6 });
+      a.mouth.setAttribute("d", "M914 386 Q932 404 950 386");
+    } else {
+      C.attr(a.eyeL, { ry: 6, rx: 5 }); C.attr(a.eyeR, { ry: 6, rx: 5 });
+      a.mouth.setAttribute("d", "M920 390 Q932 398 944 390");
+    }
+    if (alienTimer) clearTimeout(alienTimer);
+    if (mode !== "normal") alienTimer = later(2600, function () { alien(sw[3] ? "happy" : "normal"); });
+  }
+
+  /* ---------- counters + map screen ---------- */
+  function updCounters() { setText($("cntKana"), "" + st.kanat); setText($("cntDino"), "" + st.dinot); }
+  function updMap() {
+    var d = L.destinations[st.dest], m = U.clamp(st.matka, 0, 1);
+    setText($("mapName"), d.nimi.toUpperCase());
+    setText($("mapPct"), Math.floor(m * 100) + "%");
+    $("mapDest").setAttribute("fill", d.vari);
+    $("mapShip").setAttribute("transform", "translate(" + (726 + 108 * m) + "," + (388 - 30 * m) + ")");
+  }
+
+  /* ---------- radar ---------- */
+  var blipA = 0;
+  function radarBlip(x, y) {
+    blipA = 1;
+    C.attr($("radarBlip"), { cx: 104 + U.clamp((x - 512) / 512, -1, 1) * 42, cy: 394 + U.clamp((y - 165) / 165, -1, 1) * 30 });
+  }
+
+  /* ---------- bobblehead dino on the dashboard ---------- */
+  var wob = null;
+  function wobble(big) {
+    var b = $("bobble"); if (!b) return;
+    if (wob) wob.cancel();
+    var amp = big ? 26 : 14;
+    wob = A.tween({ duration: big ? 1400 : 900, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) { b.setAttribute("transform", "rotate(" + (amp * Math.sin(t * Math.PI * 7) * (1 - t)) + " 236 310)"); } });
+  }
+  function shake() {
+    var r = $("rig");
+    A.tween({ duration: 420, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var k = (1 - t) * 7, s = "translate(" + (Math.sin(t * 50) * k) + "px," + (Math.cos(t * 43) * k) + "px)";
+        r.style.webkitTransform = s; r.style.transform = s;
+      },
+      onDone: function () { r.style.webkitTransform = ""; r.style.transform = ""; } });
+  }
+
+  /* ---------- things outside the window ---------- */
+  function maybeChicken(p) { if (Math.random() < p) later(500 + Math.random() * 1200, chickenFly); }
+
+  function chickenFly() {
+    if (busy.chicken) return; busy.chicken = true;
+    var c = clone("artChicken"), w = C.svg("g", {});
+    w.appendChild(c); $("chickenLayer").appendChild(w);
+    var wing = part(c, "wing"), ltr = Math.random() < 0.5, y0 = 70 + Math.random() * 150;
+    st.kanat++; save(); updCounters();
+    snd("cluck"); say("KANA AVARUUDESSA?!", 4200); alien("wow"); wobble(false);
+    later(1900, function () { snd("cluck"); });
+    A.tween({ duration: 4400, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var x = ltr ? (-130 + 1284 * t) : (1154 - 1284 * t), y = y0 + Math.sin(t * Math.PI * 6) * 20;
+        w.setAttribute("transform", "translate(" + x + "," + y + ") scale(" + (ltr ? 0.95 : -0.95) + ",0.95) rotate(" + (Math.sin(t * Math.PI * 9) * 9) + ")");
+        if (wing) wing.setAttribute("transform", "rotate(" + (Math.sin(t * Math.PI * 44) * 28) + " 44 56)");
+        radarBlip(x, y);
+      },
+      onDone: function () { remove(w); busy.chicken = false; } });
+  }
+
+  function dinoBonk() {
+    if (busy.dino) return; busy.dino = true;
+    var d = clone("artDino"), w = C.svg("g", {});
+    w.appendChild(d); $("dinoLayer").appendChild(w);
+    var body = part(d, "body"), eyes = part(d, "eyes"), xeyes = part(d, "xeyes"), dizzy = part(d, "dizzy");
+    snd("viuh"); say("MIKÄ TUOLTA TULEE?", 2600); alien("wow");
+    A.tween({ duration: 1800, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var s = 0.05 + 0.95 * t * t;
+        w.setAttribute("transform", "translate(" + (512 + Math.sin(t * 9) * 30 * (1 - t)) + "," + (170 - 30 * (1 - t)) + ") scale(" + s + ")");
+        radarBlip(512, 165);
+      },
+      onDone: function () {
+        if (sw[1]) { shieldBounce(w); return; }
+        snd("bonk"); shake(); wobble(true);
+        st.dinot++; save(); updCounters();
+        say("TÖKS! DINO TÖRMÄSI!", 4500);
+        A.tween({ duration: 300, from: 0, to: 1, ease: "linear",
+          onUpdate: function (t) { var k = Math.sin(t * Math.PI); body.setAttribute("transform", "scale(" + (1 + 0.16 * k) + "," + (1 - 0.13 * k) + ")"); } });
+        eyes.setAttribute("opacity", "0"); xeyes.setAttribute("opacity", "1"); dizzy.setAttribute("opacity", "1");
+        later(350, function () { snd("twinkle"); });
+        A.tween({ duration: 1700, from: 0, to: 1, ease: "linear",
+          onUpdate: function (t) { dizzy.setAttribute("transform", "translate(0,-90) scale(1,0.45) rotate(" + (540 * t) + ") translate(0,90)"); },
+          onDone: function () {
+            dizzy.setAttribute("opacity", "0");
+            smudge = 1; $("smudge").setAttribute("opacity", "1");   /* the nose print stays on the glass */
+            A.tween({ duration: 2000, from: 0, to: 1, ease: "linear",
+              onUpdate: function (t) { w.setAttribute("transform", "translate(512," + (170 + 330 * t * t) + ") rotate(" + (12 * t) + ")"); },
+              onDone: function () { remove(w); busy.dino = false; say(smudge > 0.2 ? "HEI HEI DINO! PYYHI IKKUNA." : "HEI HEI DINO!", 4500); } });
+          } });
+      } });
+  }
+  function shieldBounce(w) {
+    snd("boing"); wobble(true); say("BOING! KILPI SUOJASI!", 4000);
+    A.tween({ duration: 1300, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (t) { w.setAttribute("transform", "translate(" + (512 + 200 * t) + "," + (170 - 120 * t) + ") scale(" + (1 - 0.95 * t) + ") rotate(" + (720 * t) + ")"); },
+      onDone: function () { remove(w); busy.dino = false; } });
+  }
+
+  function makePlanet(color, ring) {
+    var g = C.svg("g", {});
+    if (ring) el(g, "ellipse", { cx: 0, cy: 0, rx: 104, ry: 24, fill: "none", stroke: "#fff3c4", "stroke-width": 9, opacity: 0.85, transform: "rotate(-14)" });
+    el(g, "circle", { cx: 0, cy: 0, r: 62, fill: color, stroke: "#2a2440", "stroke-width": 5 });
+    el(g, "ellipse", { cx: -6, cy: 18, rx: 52, ry: 10, fill: "#ffffff", opacity: 0.16 });
+    el(g, "circle", { cx: 24, cy: -26, r: 9, fill: "#000000", opacity: 0.12 });
+    el(g, "circle", { cx: -32, cy: -8, r: 6, fill: "#000000", opacity: 0.1 });
+    el(g, "circle", { cx: -18, cy: -8, r: 5, fill: "#2a2440" }); el(g, "circle", { cx: 18, cy: -8, r: 5, fill: "#2a2440" });
+    el(g, "path", { d: "M-16 12 Q0 26 16 12", fill: "none", stroke: "#2a2440", "stroke-width": 4 });
+    el(g, "ellipse", { cx: -30, cy: 6, rx: 8, ry: 5, fill: "#ff9fb0", opacity: 0.7 });
+    el(g, "ellipse", { cx: 30, cy: 6, rx: 8, ry: 5, fill: "#ff9fb0", opacity: 0.7 });
+    if (ring) el(g, "path", { d: "M-100 10 Q0 46 100 -40", fill: "none", stroke: "#fff3c4", "stroke-width": 9, opacity: 0.85 });
+    return g;
+  }
+  var PLANET_COLORS = ["#ff8a4c", "#7cc0ff", "#b18cff", "#7dd87a", "#ff7ab6", "#ffd264"];
+  function planetPass(name, color, ring) {
+    if (busy.planet) return; busy.planet = true;
+    var g = makePlanet(color || U.pick(PLANET_COLORS), ring == null ? Math.random() < 0.4 : ring);
+    $("world").appendChild(g);
+    var dir = Math.random() < 0.5 ? -1 : 1, ty = Math.random() * 120 - 40;
+    snd("twinkle"); say("PLANEETTA " + (name || U.pick(L.planetNames)) + "!", 4000); alien("happy");
+    A.tween({ duration: 5200, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var e = t * t, x = 512 + dir * 620 * e, y = 165 + ty * e;
+        g.setAttribute("transform", "translate(" + x + "," + y + ") scale(" + (0.06 + 1.5 * e) + ")");
+        if (t > 0.2) radarBlip(x, y);
+      },
+      onDone: function () { remove(g); busy.planet = false; } });
+  }
+  function cometPass() {
+    if (busy.comet) return; busy.comet = true;
+    var c = clone("artComet"), w = C.svg("g", {});
+    w.appendChild(c); $("world").appendChild(w);
+    snd("shoot"); snd("whoosh"); say("KOMEETTA! TOIVO JOTAIN!", 3500);
+    var x0 = 1130, y0 = 10 + Math.random() * 60, x1 = -160, y1 = 220 + Math.random() * 60;
+    var ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+    A.tween({ duration: 1700, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) { var x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; w.setAttribute("transform", "translate(" + x + "," + y + ") rotate(" + ang + ")"); radarBlip(x, y); },
+      onDone: function () { remove(w); busy.comet = false; } });
+  }
+  function ufoPass(msg) {
+    if (busy.ufo) return; busy.ufo = true;
+    var u = clone("artUfo"), w = C.svg("g", {});
+    w.appendChild(u); $("world").appendChild(w);
+    var arm = part(u, "arm");
+    snd("ufo"); say(msg || "UFO! SE VILKUTTAA!", 4000); alien("happy");
+    later(1800, function () { snd("beep"); });
+    A.tween({ duration: 4800, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var x = 1110 - 1240 * t, y = 120 + Math.sin(t * Math.PI * 5) * 16;
+        w.setAttribute("transform", "translate(" + x + "," + y + ") rotate(" + (Math.sin(t * Math.PI * 7) * 6) + ")");
+        if (arm) arm.setAttribute("transform", "rotate(" + (Math.sin(t * Math.PI * 24) * 30) + " 12 -10)");
+        radarBlip(x, y);
+      },
+      onDone: function () { remove(w); busy.ufo = false; } });
+  }
+  function whalePass() {
+    if (busy.whale) return; busy.whale = true;
+    var v = clone("artWhale"), w = C.svg("g", {});
+    w.appendChild(v); $("world").appendChild(w);
+    var spout = part(v, "spout");
+    snd("huu"); say("AVARUUSVALAS UI OHI!", 4500); alien("wow");
+    later(2600, function () { snd("hoyry"); });
+    A.tween({ duration: 7200, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) {
+        var x = -260 + 1540 * t, y = 160 + Math.sin(t * Math.PI * 3) * 22;
+        w.setAttribute("transform", "translate(" + x + "," + y + ") scale(0.85)");
+        if (spout) spout.setAttribute("opacity", (t > 0.35 && t < 0.6) ? "" + Math.sin((t - 0.35) / 0.25 * Math.PI) : "0");
+        radarBlip(x, y);
+      },
+      onDone: function () { remove(w); busy.whale = false; } });
+  }
+
+  /* ---------- arriving at the map's destination ---------- */
+  function arrive() {
+    if (busy.arrive) return; busy.arrive = true;
+    var d = L.destinations[st.dest];
+    var g = makePlanet(d.vari, d.rengas);
+    $("world").appendChild(g);
+    say("PERILLÄ: " + d.nimi.toUpperCase() + "!", 6000); alien("happy"); wobble(true);
+    Seik.celebrate(d.nimi + "!");
+    A.tween({ duration: 2600, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (t) { g.setAttribute("transform", "translate(512,168) scale(" + (0.05 + 1.35 * t) + ")"); },
+      onDone: function () {
+        later(2600, function () {
+          A.tween({ duration: 2200, from: 0, to: 1, ease: "linear",
+            onUpdate: function (t) { g.setAttribute("transform", "translate(" + (512 - 760 * t * t) + "," + (168 + 80 * t) + ") scale(" + (1.4 + 1.2 * t) + ")"); },
+            onDone: function () { remove(g); busy.arrive = false; } });
+        });
+      } });
+    st.dest = (st.dest + 1) % L.destinations.length; st.matka = 0; save(); updMap();
+  }
+
+  /* ---------- controls ---------- */
+  function press(g) {
+    A.tween({ duration: 180, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) { g.setAttribute("transform", "translate(0," + (3 * Math.sin(t * Math.PI)) + ")"); } });
+  }
+  /* a round push button with an icon; the outer group is the (bigger) hit target */
+  function roundButton(parent, x, y, r, color, icon, onTap) {
+    var g = el(parent, "g", { "class": "hot" });
+    el(g, "circle", { cx: x, cy: y, r: r + 7, fill: "#1c1f33" });
+    var face = el(g, "g", {});
+    el(face, "circle", { cx: x, cy: y, r: r, fill: color, stroke: "#1c1f33", "stroke-width": 3 });
+    el(face, "ellipse", { cx: x - r * 0.25, cy: y - r * 0.4, rx: r * 0.45, ry: r * 0.22, fill: "#ffffff", opacity: 0.35 });
+    if (icon) icon(el(face, "g", { transform: "translate(" + x + "," + y + ")" }));
+    el(g, "circle", { cx: x, cy: y, r: r + 10, fill: "#000000", "fill-opacity": 0.01 });
+    C.tap(g, function () { press(face); onTap(); });
+    return g;
+  }
+  var ICON = {
+    planet: function (g) { el(g, "circle", { r: 9, fill: "#ffffff" }); el(g, "ellipse", { rx: 16, ry: 5, fill: "none", stroke: "#ffffff", "stroke-width": 3, transform: "rotate(-15)" }); },
+    comet: function (g) { el(g, "polygon", { points: "-15,9 3,-6 8,2", fill: "#ffffff", opacity: 0.7 }); el(g, "circle", { cx: 6, cy: -4, r: 7, fill: "#ffffff" }); },
+    ufo: function (g) { el(g, "path", { d: "M-8 -1 A8 8 0 0 1 8 -1 Z", fill: "#ffffff" }); el(g, "ellipse", { cy: 2, rx: 16, ry: 5, fill: "#ffffff" }); },
+    whale: function (g) { el(g, "ellipse", { cx: 2, rx: 12, ry: 8, fill: "#ffffff" }); el(g, "polygon", { points: "-10,0 -18,-7 -18,7", fill: "#ffffff" }); },
+    bell: function (g) { el(g, "path", { d: "M-9 6 Q-9 -10 0 -10 Q9 -10 9 6 Z", fill: "#ffffff" }); el(g, "circle", { cy: 9, r: 3, fill: "#ffffff" }); },
+    q: function (g) { el(g, "text", { y: 8, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 24, "font-weight": "800", fill: "#ffffff" }, "?"); },
+    burp: function (g) { el(g, "text", { y: 5, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 12, "font-weight": "800", fill: "#ffffff" }, "RÖYH"); },
+    horn: function (g) { el(g, "polygon", { points: "-14,-4 -4,-4 10,-12 10,12 -4,4 -14,4", fill: "#5e3d1c" }); },
+    hyper: function (g) { el(g, "path", { d: "M-14 -10 L-2 0 L-14 10 M0 -10 L12 0 L0 10", fill: "none", stroke: "#ffffff", "stroke-width": 5 }); }
+  };
+
+  function buildControls() {
+    var P = $("controls"), i;
+
+    /* ===== LEFT CONSOLE ===== */
+    /* radar */
+    el(P, "circle", { cx: 104, cy: 394, r: 56, fill: "#0c2a1e", stroke: "#5e6690", "stroke-width": 5 });
+    el(P, "circle", { cx: 104, cy: 394, r: 37, fill: "none", stroke: "#1f6b47", "stroke-width": 2 });
+    el(P, "circle", { cx: 104, cy: 394, r: 18, fill: "none", stroke: "#1f6b47", "stroke-width": 2 });
+    el(P, "line", { x1: 50, y1: 394, x2: 158, y2: 394, stroke: "#1f6b47", "stroke-width": 2 });
+    el(P, "line", { x1: 104, y1: 340, x2: 104, y2: 448, stroke: "#1f6b47", "stroke-width": 2 });
+    var sweep = el(P, "g", { id: "radarSweep" });
+    el(sweep, "path", { d: "M104 394 L104 340 A54 54 0 0 1 142 356 Z", fill: "#3dff9a", opacity: 0.3 });
+    el(sweep, "line", { x1: 104, y1: 394, x2: 104, y2: 340, stroke: "#9dffc8", "stroke-width": 3 });
+    el(P, "circle", { id: "radarBlip", cx: 120, cy: 380, r: 6, fill: "#d6ffe6", opacity: 0 });
+    label(P, 104, 470, "TUTKA");
+
+    /* counter screen: chickens + dinos seen */
+    var kana = el(P, "g", { transform: "translate(206,354)" });
+    el(kana, "ellipse", { cx: 0, cy: 2, rx: 11, ry: 8, fill: "#fff7e6" }); el(kana, "circle", { cx: 9, cy: -5, r: 6, fill: "#fff7e6" });
+    el(kana, "path", { d: "M5 -11 l3 -4 l3 4 l3 -4 l2 4", fill: "#e8452f" }); el(kana, "polygon", { points: "14,-5 20,-4 14,-1", fill: "#ffb43d" });
+    var dn = el(P, "g", { transform: "translate(206,386)" });
+    el(dn, "circle", { cx: 0, cy: 0, r: 10, fill: "#6fd06a" }); el(dn, "circle", { cx: -4, cy: -2, r: 2.5, fill: "#2a2440" }); el(dn, "circle", { cx: 4, cy: -2, r: 2.5, fill: "#2a2440" });
+    el(P, "text", { id: "cntKana", x: 310, y: 362, "text-anchor": "end", "font-family": "Courier New, monospace", "font-size": 22, "font-weight": "700", fill: "#7dffb0" }, "0");
+    el(P, "text", { id: "cntDino", x: 310, y: 394, "text-anchor": "end", "font-family": "Courier New, monospace", "font-size": 22, "font-weight": "700", fill: "#7dffb0" }, "0");
+
+    /* keypad 1..6: shows the number in words and lights that many LEDs */
+    var KC = ["#e8452f", "#ffd264", "#3aa64a", "#7cc0ff", "#e64980", "#ff8a4c"];
+    var NOTES = ["note_lo", "note_lo", "note_mid", "note_mid", "note_hi", "note_hi"];
+    for (i = 0; i < 6; i++) {
+      (function (n) {
+        var x = 190 + (n % 3) * 44, y = 414 + Math.floor(n / 3) * 36;
+        var g = el(P, "g", { "class": "hot" });
+        var face = el(g, "g", {});
+        el(face, "rect", { x: x, y: y, width: 40, height: 31, rx: 7, fill: KC[n], stroke: "#1c1f33", "stroke-width": 3 });
+        el(face, "text", { x: x + 20, y: y + 23, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 20, "font-weight": "800", fill: "#2a2440" }, "" + (n + 1));
+        C.tap(g, function () {
+          press(face); snd(NOTES[n]);
+          say((n + 1) + " = " + L.numbers[n], 3000);
+          countN = n + 1; countShow = 1800; wobble(false);
+          maybeChicken(L.chance.keypad);
+        });
+      })(i);
+    }
+
+    /* LED strip: tap to change the pattern */
+    var strip = el(P, "g", { "class": "hot" });
+    el(strip, "rect", { x: 30, y: 490, width: 296, height: 24, rx: 12, fill: "#1c1f33" });
+    for (i = 0; i < 8; i++) { leds.push(el(strip, "circle", { cx: 50 + i * 36.5, cy: 502, r: 8, fill: "#2b2f4a" })); }
+    C.tap(strip, function () { ledMode = (ledMode + 1) % 4; snd("tap"); say("VALOKUVIO " + (ledMode + 1), 2500); maybeChicken(L.chance.keypad); });
+
+    /* three knobs */
+    makeKnob(P, 78, 546, "VALO", function () {
+      lightIdx = (lightIdx + 1) % L.lights.length;
+      say("VALO: " + L.lights[lightIdx].nimi, 3000);
+      $("msg").setAttribute("fill", ledColor());
+      for (var k = 0; k < 5; k++) { if (sw[k]) swLeds[k].setAttribute("fill", ledColor()); }
+    });
+    makeKnob(P, 172, 546, "RADIO", function () {
+      radioIdx = (radioIdx + 1) % L.radio.length;
+      var s = L.radio[radioIdx];
+      say("RADIO: " + s.nimi, 3500);
+      playSeq(s.sounds, 330);
+      if (s.chicken) maybeChicken(s.chicken);
+    });
+    makeKnob(P, 266, 546, "TÄHDET", function () {
+      starIdx = (starIdx + 1) % L.starStyles.length;
+      say("TÄHDET: " + L.starStyles[starIdx], 3000); snd("twinkle");
+    });
+
+    /* ===== CENTRE CONSOLE ===== */
+    roundButton(P, 392, 432, 25, "#ff8a4c", ICON.planet, function () { planetPass(); maybeChicken(L.chance.button); });
+    roundButton(P, 452, 432, 25, "#4aa3ff", ICON.comet, function () { cometPass(); maybeChicken(L.chance.button); });
+    roundButton(P, 392, 496, 25, "#2fb59a", ICON.ufo, function () { ufoPass(); maybeChicken(L.chance.button); });
+    roundButton(P, 452, 496, 25, "#8a6cff", ICON.whale, function () { whalePass(); maybeChicken(L.chance.button); });
+    roundButton(P, 378, 560, 17, "#c9a227", ICON.bell, function () { snd("ding"); say("DING DONG!", 2500); alien("wow"); wobble(false); maybeChicken(L.chance.button); });
+    roundButton(P, 424, 560, 17, "#e64980", ICON.q, mystery);
+    roundButton(P, 470, 560, 17, "#6b8f3a", ICON.burp, function () { snd("burp"); say("RÖYH! ANTEEKSI!", 3000); alien("happy"); wobble(true); });
+
+    /* joystick */
+    el(P, "ellipse", { cx: 562, cy: 508, rx: 68, ry: 30, fill: "#1c1f33", stroke: "#4a5078", "stroke-width": 4 });
+    el(P, "ellipse", { cx: 562, cy: 506, rx: 38, ry: 16, fill: "#2b2f4a" });
+    var stick = el(P, "line", { id: "stickLine", x1: 562, y1: 506, x2: 562, y2: 452, stroke: "#9aa0c8", "stroke-width": 13 });
+    var ball = el(P, "g", { id: "stickBall", "class": "hot", transform: "translate(562,452)" });
+    el(ball, "circle", { r: 29, fill: "#e8452f", stroke: "#8a2418", "stroke-width": 4 });
+    el(ball, "ellipse", { cx: -8, cy: -11, rx: 11, ry: 6, fill: "#ffffff", opacity: 0.4 });
+    el(ball, "circle", { r: 46, fill: "#000000", "fill-opacity": 0.01 });
+    label(P, 562, 588, "OHJAIN");
+    var lastWhir = 0;
+    function setStick(dx, dy) {
+      var d = Math.sqrt(dx * dx + dy * dy), m = 44;
+      if (d > m) { dx = dx * m / d; dy = dy * m / d; }
+      joyX = dx / m; joyY = dy / m;
+      ball.setAttribute("transform", "translate(" + (562 + dx) + "," + (452 + dy) + ")");
+      C.attr(stick, { x2: 562 + dx, y2: 452 + dy });
+    }
+    dragify(ball, {
+      start: function (p) { setStick(p.x - 562, p.y - 452); },
+      move: function (p) {
+        setStick(p.x - 562, p.y - 452);
+        var nowT = A.now();
+        if ((Math.abs(joyX) > 0.6 || Math.abs(joyY) > 0.6) && nowT - lastWhir > 700) { lastWhir = nowT; snd("whir"); }
+      },
+      end: function () {
+        var sx = joyX * 44, sy = joyY * 44;
+        snd("naps"); wobble(false);
+        A.tween({ duration: 380, from: 1, to: 0, ease: "outBack", onUpdate: function (k) { setStick(sx * k, sy * k); } });
+        maybeChicken(0.05);
+      }
+    });
+
+    /* throttle slider */
+    el(P, "rect", { x: 638, y: 400, width: 22, height: 160, rx: 11, fill: "#1c1f33" });
+    var fill = el(P, "rect", { id: "thrFill", x: 642, y: 480, width: 14, height: 76, rx: 7, fill: "#ffd264", opacity: 0.6 });
+    for (i = 0; i < 5; i++) el(P, "line", { x1: 664, y1: 410 + i * 35, x2: 674, y2: 410 + i * 35, stroke: "#6b7099", "stroke-width": 3 });
+    var handle = el(P, "g", { id: "thrHandle", "class": "hot" });
+    el(handle, "rect", { x: -26, y: -13, width: 52, height: 26, rx: 9, fill: "#c9cdea", stroke: "#6b7099", "stroke-width": 3 });
+    el(handle, "line", { x1: -16, y1: 0, x2: 16, y2: 0, stroke: "#6b7099", "stroke-width": 4 });
+    el(handle, "rect", { x: -40, y: -26, width: 80, height: 52, fill: "#000000", "fill-opacity": 0.01 });
+    label(P, 649, 588, "NOPEUS");
+    var lastStep = -1;
+    function setThr(v) {
+      thr = U.clamp(v, 0, 1);
+      var y = 550 - thr * 140;
+      handle.setAttribute("transform", "translate(649," + y + ")");
+      C.attr(fill, { y: y, height: 556 - y });
+      var step = Math.round(thr * 4);
+      if (step !== lastStep) { if (lastStep >= 0) snd("naps"); lastStep = step; }
+    }
+    setThr(thr);
+    dragify(handle, {
+      start: function (p) { setThr((550 - p.y) / 140); },
+      move: function (p) { setThr((550 - p.y) / 140); },
+      end: function () {
+        if (thr > 0.95) { say("TÄYTTÄ VAUHTIA!", 3000); snd("whoosh"); }
+        else if (thr < 0.05) { say("HILJAA HILJAA...", 3000); }
+        else { say("NOPEUS " + Math.round(thr * 100) + "%", 2500); }
+        wobble(false); maybeChicken(0.06);
+      }
+    });
+
+    /* ===== RIGHT CONSOLE ===== */
+    /* map screen */
+    el(P, "path", { d: "M726 388 L834 358", fill: "none", stroke: "#3c6b5a", "stroke-width": 3, "stroke-dasharray": "4 7" });
+    el(P, "circle", { cx: 724, cy: 390, r: 9, fill: "#4a8dff" }); el(P, "path", { d: "M718 386 q5 -3 9 2 q-2 5 -7 4 Z", fill: "#3aa64a" });
+    el(P, "circle", { id: "mapDest", cx: 842, cy: 356, r: 11, fill: "#cfd3e6" });
+    var ms = el(P, "g", { id: "mapShip" });
+    el(ms, "polygon", { points: "-8,-6 10,0 -8,6", fill: "#ffd264" });
+    el(P, "text", { id: "mapName", x: 712, y: 350, "font-family": "Courier New, monospace", "font-size": 14, "font-weight": "700", fill: "#7dffb0" }, "KUU");
+    el(P, "text", { id: "mapPct", x: 854, y: 404, "text-anchor": "end", "font-family": "Courier New, monospace", "font-size": 16, "font-weight": "700", fill: "#7dffb0" }, "0%");
+    label(P, 783, 426, "KARTTA", 12);
+
+    /* friend screen: a little alien */
+    el(P, "line", { x1: 920, y1: 352, x2: 912, y2: 340, stroke: "#7dffb0", "stroke-width": 3 }); el(P, "circle", { cx: 911, cy: 339, r: 4, fill: "#ffd264" });
+    el(P, "line", { x1: 944, y1: 352, x2: 952, y2: 340, stroke: "#7dffb0", "stroke-width": 3 }); el(P, "circle", { cx: 953, cy: 339, r: 4, fill: "#ffd264" });
+    el(P, "ellipse", { cx: 932, cy: 376, rx: 30, ry: 25, fill: "#7dffb0" });
+    alienParts.eyeL = el(P, "ellipse", { cx: 921, cy: 372, rx: 5, ry: 6, fill: "#0e1a2a" });
+    alienParts.eyeR = el(P, "ellipse", { cx: 943, cy: 372, rx: 5, ry: 6, fill: "#0e1a2a" });
+    alienParts.mouth = el(P, "path", { d: "M920 390 Q932 398 944 390", fill: "none", stroke: "#0e1a2a", "stroke-width": 3 });
+    label(P, 932, 426, "KAVERI", 12);
+    var friend = el(P, "rect", { x: 872, y: 330, width: 120, height: 80, fill: "#000000", "fill-opacity": 0.01, "class": "hot" });
+    C.tap(friend, function () { snd(U.pick(["beep", "ufo", "pop"])); alien(U.pick(["happy", "wow"])); say(U.pick(["HEI! OLEN KAVERI.", "MOI MOI!", "HIHI, KUTITTAA!"]), 2800); });
+
+    /* five switches with LEDs */
+    var NAMES = ["VALOT", "KILPI", "PYYHI", "MUSA", "MAJAKKA"];
+    for (i = 0; i < 5; i++) {
+      (function (n) {
+        var x = 728 + n * 58;
+        swLeds.push(el(P, "circle", { cx: x, cy: 440, r: 7, fill: "#3a2a33", stroke: "#1c1f33", "stroke-width": 2 }));
+        var g = el(P, "g", { "class": "hot" });
+        el(g, "rect", { x: x - 16, y: 452, width: 32, height: 46, rx: 8, fill: "#1c1f33", stroke: "#4a5078", "stroke-width": 3 });
+        var lever = el(g, "g", { transform: "translate(" + x + ",475) rotate(180)" });
+        el(lever, "line", { x1: 0, y1: 0, x2: 0, y2: -22, stroke: "#c9cdea", "stroke-width": 9 });
+        el(lever, "circle", { cx: 0, cy: -24, r: 8, fill: "#e8e9f5", stroke: "#6b7099", "stroke-width": 2 });
+        el(g, "rect", { x: x - 28, y: 430, width: 56, height: 90, fill: "#000000", "fill-opacity": 0.01 });
+        label(P, x, 516, NAMES[n], 12);
+        C.tap(g, function () {
+          sw[n] = !sw[n];
+          snd("click");
+          var from = sw[n] ? 180 : 0, to = sw[n] ? 0 : 180;
+          A.tween({ duration: 160, from: from, to: to, ease: "linear", onUpdate: function (a) { lever.setAttribute("transform", "translate(" + x + ",475) rotate(" + a + ")"); } });
+          swLeds[n].setAttribute("fill", sw[n] ? ledColor() : "#3a2a33");
+          switchChanged(n);
+          maybeChicken(L.chance.sw);
+        });
+      })(i);
+    }
+
+    /* guarded red button: flip the cover, then press... */
+    var red = el(P, "g", { "class": "hot" });
+    el(red, "circle", { cx: 742, cy: 554, r: 31, fill: "#1c1f33" });
+    var redFace = el(red, "g", {});
+    el(redFace, "circle", { cx: 742, cy: 554, r: 24, fill: "#e8452f", stroke: "#8a2418", "stroke-width": 4 });
+    el(redFace, "ellipse", { cx: 735, cy: 545, rx: 10, ry: 5, fill: "#ffffff", opacity: 0.4 });
+    var cover = el(red, "g", { id: "cover" });
+    el(cover, "rect", { x: 710, y: 524, width: 64, height: 60, rx: 8, fill: "#ffd264", opacity: 0.8, stroke: "#2a2440", "stroke-width": 3 });
+    el(cover, "path", { d: "M716 540 l16 -12 M716 560 l36 -32 M720 578 l46 -44 M740 580 l30 -28", stroke: "#2a2440", "stroke-width": 5, opacity: 0.6 });
+    el(red, "rect", { x: 700, y: 520, width: 84, height: 70, fill: "#000000", "fill-opacity": 0.01 });
+    label(P, 742, 594, "ÄLÄ PAINA!", 12);
+    function setCover(open) {
+      coverOpen = open;
+      A.tween({ duration: 220, from: open ? 0 : 1, to: open ? 1 : 0, ease: "linear",
+        onUpdate: function (k) { cover.setAttribute("transform", "translate(0,524) scale(1," + (1 - 1.3 * k) + ") translate(0,-524)"); } });
+    }
+    C.tap(red, function () {
+      if (coverTimer) clearTimeout(coverTimer);
+      if (!coverOpen) {
+        snd("creak"); setCover(true); say("ÄLÄ PAINA PUNAISTA NAPPIA!", 3500);
+        coverTimer = later(5000, function () { setCover(false); });
+        return;
+      }
+      press(redFace);
+      if (L.dinoComes(dinoMisses, Math.random())) { dinoMisses = 0; dinoBonk(); }
+      else {
+        dinoMisses++;
+        var r = Math.random();
+        if (r < 0.4) { snd("beep"); say("PIIP! EI MITÄÄN... VIELÄ.", 3000); }
+        else if (r < 0.7) { snd("boing"); wobble(true); say("BOING!", 2500); }
+        else { snd("cluck"); say("KOT KOT?", 2500); later(600, chickenFly); }
+      }
+      coverTimer = later(1500, function () { setCover(false); });
+    });
+
+    roundButton(P, 838, 552, 25, "#ffd264", ICON.horn, function () {
+      snd("toot"); say("TÖÖT TÖÖT!", 2500); wobble(false);
+      var r = Math.random();
+      if (r < L.chance.toot) later(700, chickenFly);
+      else if (r < L.chance.toot + 0.2) later(900, function () { ufoPass("UFO TÖÖTTÄÄ TAKAISIN!"); later(600, function () { snd("toot"); }); });
+    });
+    label(P, 838, 594, "TÖÖT", 12);
+    roundButton(P, 932, 550, 27, "#e64980", ICON.hyper, hyperJump);
+    label(P, 932, 594, "HYPPY", 12);
+
+    /* bobblehead dino on the dashboard */
+    var bob = el($("cockpit"), "g", { id: "bobble" });
+    el(bob, "rect", { x: 226, y: 300, width: 20, height: 9, rx: 3, fill: "#1c1f33" });
+    el(bob, "path", { d: "M236 300 l-5 -6 l10 -5 l-10 -5 l10 -5 l-5 -4", fill: "none", stroke: "#c9cdea", "stroke-width": 3 });
+    el(bob, "ellipse", { cx: 236, cy: 262, rx: 22, ry: 18, fill: "#6fd06a", stroke: "#2f7d32", "stroke-width": 3 });
+    el(bob, "polygon", { points: "224,247 229,236 234,246 239,235 244,247", fill: "#ffb43d" });
+    el(bob, "circle", { cx: 229, cy: 259, r: 5, fill: "#ffffff" }); el(bob, "circle", { cx: 243, cy: 259, r: 5, fill: "#ffffff" });
+    el(bob, "circle", { cx: 230, cy: 260, r: 2.5, fill: "#2a2440" }); el(bob, "circle", { cx: 244, cy: 260, r: 2.5, fill: "#2a2440" });
+    el(bob, "path", { d: "M228 270 q8 6 16 0", fill: "none", stroke: "#2f7d32", "stroke-width": 3 });
+    var bobHit = el(bob, "rect", { x: 206, y: 228, width: 60, height: 84, fill: "#000000", "fill-opacity": 0.01, "class": "hot" });
+    C.tap(bobHit, function () { snd("boing"); wobble(true); say("HEILUHEILU!", 2000); });
+  }
+
+  var leds = [], swLeds = [];
+  function makeKnob(P, x, y, name, onTurn) {
+    var g = el(P, "g", { "class": "hot" });
+    el(g, "circle", { cx: x, cy: y, r: 33, fill: "#23263c" });
+    for (var k = 0; k < 6; k++) {
+      var a = k * Math.PI / 3;
+      el(g, "line", { x1: x + Math.sin(a) * 28, y1: y - Math.cos(a) * 28, x2: x + Math.sin(a) * 33, y2: y - Math.cos(a) * 33, stroke: "#6b7099", "stroke-width": 3 });
+    }
+    var body = el(g, "g", { transform: "translate(" + x + "," + y + ")" });
+    el(body, "circle", { r: 23, fill: "#8a90b8", stroke: "#c9cdea", "stroke-width": 3 });
+    el(body, "circle", { r: 15, fill: "#9aa0c8" });
+    el(body, "line", { x1: 0, y1: -2, x2: 0, y2: -19, stroke: "#ffd264", "stroke-width": 5 });
+    el(g, "circle", { cx: x, cy: y, r: 40, fill: "#000000", "fill-opacity": 0.01 });
+    label(P, x, y + 46, name, 13);
+    var ang = 0;
+    C.tap(g, function () {
+      var a0 = ang; ang += 60;
+      snd("naps");
+      A.tween({ duration: 220, from: a0, to: ang, ease: "outBack", onUpdate: function (v) { body.setAttribute("transform", "translate(" + x + "," + y + ") rotate(" + v + ")"); } });
+      wobble(false); onTurn(); maybeChicken(L.chance.button);
+    });
+  }
+
+  function playSeq(names, gap) {
+    for (var i = 0; i < names.length; i++) { (function (n, k) { later(k * gap, function () { snd(n); }); })(names[i], i); }
+  }
+
+  var musicTimer = null;
+  function switchChanged(n) {
+    if (n === 0) { say(sw[0] ? "VALOT PÄÄLLÄ" : "VALOT POIS", 2500); }
+    if (n === 1) { say(sw[1] ? "KILPI PÄÄLLÄ!" : "KILPI POIS", 2500); if (sw[1]) snd("taika"); }
+    if (n === 2) { say(sw[2] ? "PYYHKIMET PÄÄLLÄ" : "PYYHKIMET POIS", 2500); }
+    if (n === 3) {
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+      if (sw[3]) {
+        say("MUSIIKKIA!", 2500); alien("happy"); snd("musicbox");
+        musicTimer = setInterval(function () { snd("musicbox"); wobble(false); if (Math.random() < L.chance.music) chickenFly(); }, 2600);
+      } else { alien("normal"); say("MUSIIKKI POIS", 2000); }
+    }
+    if (n === 4) { say(sw[4] ? "MAJAKKA VILKKUU" : "MAJAKKA POIS", 2500); }
+  }
+
+  function hyperJump() {
+    if (busy.hyper) return; busy.hyper = true;
+    snd("warp"); say("HYPERHYPPY!", 3000); wobble(true); alien("wow");
+    A.tween({ duration: 2400, from: 0, to: 1, ease: "linear",
+      onUpdate: function (t) { hyper = Math.sin(t * Math.PI); },
+      onDone: function () {
+        hyper = 0; busy.hyper = false;
+        st.matka = Math.min(0.999, st.matka + 0.12); save();
+        if (Math.random() < L.chance.hyper) { say("KANA TULI MUKAAN!", 3500); chickenFly(); }
+        else planetPass();
+      } });
+  }
+
+  function mystery() {
+    snd("taika"); wobble(false);
+    var r = Math.random();
+    if (r < L.chance.mystery) { chickenFly(); return; }
+    var fx = [planetPass, cometPass, ufoPass, whalePass, function () { snd("burp"); say("RÖYH!", 2000); },
+      function () { snd("boing"); wobble(true); say("HUPSIS!", 2000); }];
+    U.pick(fx)();
+  }
+
+  /* ---------- the always-running cockpit loop: stars, radar, LEDs, wipers, glow ---------- */
+  var cv, ctx, stars = [];
+  var STAR_COLS = ["#ffd264", "#7cc0ff", "#ff7ab6", "#7dffb0", "#c3a0ff", "#ff9f5a"];
+  function resetStar(s, far) {
+    s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1;
+    s.z = far ? 1 : 0.1 + Math.random() * 0.9; s.c = (Math.random() * 6) | 0; s.px = null; s.py = null;
+    return s;
+  }
+  var ledCache = [], wipeT = 0, lastWipeSide = 0, saveT = 0, blinkT = 0, blinkShut = false;
+  function frame(dt, total) {
+    /* stars */
+    var vx = 512 + joyX * 150, vy = 165 + joyY * 80;
+    var spd = (0.00005 + thr * 0.00042) * (1 + hyper * 8), i, s;
+    ctx.globalAlpha = 1; ctx.fillStyle = "#0b0d24"; ctx.fillRect(0, 0, 1024, 310);
+    ctx.globalAlpha = 0.2; ctx.fillStyle = "#5b3a8c"; ctx.beginPath(); ctx.arc(230 - joyX * 50, 130 - joyY * 25, 130, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "#1f5b8c"; ctx.beginPath(); ctx.arc(820 - joyX * 50, 190 - joyY * 25, 150, 0, 6.2832); ctx.fill();
+    ctx.globalAlpha = 1;
+    var streak = hyper > 0.05 || thr > 0.75;
+    for (i = 0; i < stars.length; i++) {
+      s = stars[i];
+      s.z -= spd * dt;
+      if (s.z <= 0.04) { resetStar(s, true); continue; }
+      var k = 230 / s.z, sx = vx + s.x * k, sy = vy + s.y * k * 0.6;
+      if (sx < -30 || sx > 1054 || sy < -30 || sy > 340) { resetStar(s, true); continue; }
+      var r = (1 - s.z) * 3.4 + 0.7; if (starIdx === 3) r *= 1.9;
+      var col = starIdx === 1 ? STAR_COLS[s.c] : (starIdx === 2 ? "#ffd264" : "#ffffff");
+      if (streak && s.px !== null) {
+        ctx.strokeStyle = col; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(s.px, s.py); ctx.lineTo(sx, sy); ctx.stroke();
+      } else if (r > 2.6) {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx, sy, r / 2 + 0.5, 0, 6.2832); ctx.fill();
+      } else { ctx.fillStyle = col; ctx.fillRect(sx - r / 2, sy - r / 2, r, r); }
+      s.px = sx; s.py = sy;
+    }
+
+    /* the world outside shifts a little with the joystick */
+    $("world").setAttribute("transform", "translate(" + (-joyX * 60) + "," + (-joyY * 30) + ")");
+
+    /* radar sweep + fading blip */
+    $("radarSweep").setAttribute("transform", "rotate(" + ((total / 3200 * 360) % 360) + " 104 394)");
+    if (blipA > 0) { blipA = Math.max(0, blipA - dt / 1400); $("radarBlip").setAttribute("opacity", "" + blipA); }
+
+    /* LEDs */
+    var c = ledColor(), n = leds.length, on, val;
+    if (countShow > 0) countShow -= dt;
+    for (i = 0; i < n; i++) {
+      if (countShow > 0) { on = i < countN ? 1 : 0; }
+      else if (sw[3]) { val = Math.floor(total / 160) % (2 * n - 2); val = val < n ? val : 2 * n - 2 - val; on = i === val ? 1 : 0; }
+      else if (ledMode === 0) { on = i === Math.floor(total / (420 - thr * 260)) % n ? 1 : 0; }
+      else if (ledMode === 1) { val = Math.floor(total / 260) % (2 * n - 2); val = val < n ? val : 2 * n - 2 - val; on = i === val ? 1 : 0; }
+      else if (ledMode === 2) { on = ((Math.floor(total / 400) * 7 + i * 13) % 5) < 2 ? 1 : 0; }
+      else { on = 2; }
+      var key = on + c;
+      if (ledCache[i] !== key) {
+        ledCache[i] = key;
+        leds[i].setAttribute("fill", on ? c : "#2b2f4a");
+      }
+    }
+    if (ledMode === 3 && countShow <= 0 && !sw[3]) {
+      var br = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(total / 600));
+      for (i = 0; i < n; i++) leds[i].setAttribute("opacity", "" + br);
+    } else if (leds[0].getAttribute("opacity") !== "1") { for (i = 0; i < n; i++) leds[i].setAttribute("opacity", "1"); }
+
+    /* switches: beams, shield, wipers, beacon */
+    var bm = $("beams"), bmO = +bm.getAttribute("opacity"), bmT = sw[0] ? 0.28 : 0;
+    if (Math.abs(bmO - bmT) > 0.01) bm.setAttribute("opacity", "" + (bmO + (bmT - bmO) * Math.min(1, dt / 200)));
+    $("shield").setAttribute("opacity", sw[1] ? "" + (0.75 + 0.25 * Math.sin(total / 500)) : "0");
+    if (sw[2] || wipeT > 0) {
+      wipeT += dt;
+      var ph = (wipeT % 1800) / 1800, a = -86 + 124 * (0.5 - 0.5 * Math.cos(ph * 2 * Math.PI));
+      var side = ph < 0.5 ? 0 : 1;
+      if (side !== lastWipeSide) { lastWipeSide = side; snd("pyyh"); }
+      if (!sw[2] && ph < 0.03) { wipeT = 0; a = -86; }
+      $("wiperL").setAttribute("transform", "translate(436,302) rotate(" + a + ")");
+      $("wiperR").setAttribute("transform", "translate(604,302) rotate(" + a + ")");
+      if (smudge > 0) { smudge = Math.max(0, smudge - dt / 1600); $("smudge").setAttribute("opacity", "" + smudge); }
+    }
+    if (sw[4]) {
+      var bg = 0.5 + 0.5 * Math.sin(total / 450);
+      $("beaconGlow").setAttribute("opacity", "" + (0.12 + 0.4 * bg));
+      $("beaconDome").setAttribute("fill", bg > 0.5 ? "#ffb43d" : "#e8862a");
+    } else { $("beaconGlow").setAttribute("opacity", "0"); $("beaconDome").setAttribute("fill", "#8a4a24"); }
+
+    /* the alien blinks now and then */
+    blinkT += dt;
+    if (alienParts.eyeL) {
+      var closed = blinkT > 4200;
+      var tf = closed ? "translate(0,372) scale(1,0.15) translate(0,-372)" : "";
+      if (closed !== blinkShut) { blinkShut = closed; alienParts.eyeL.setAttribute("transform", tf); alienParts.eyeR.setAttribute("transform", tf); }
+      if (blinkT > 4350) blinkT = 0;
+    }
+
+    /* travel on the map */
+    if (!busy.arrive) {
+      st.matka += L.travel(dt, thr, hyper);
+      if (st.matka >= 1) arrive();
+    }
+    saveT += dt;
+    if (saveT > 2000) { saveT = 0; updMap(); save(); }
+    return true;
+  }
+
+  /* ---------- boot ---------- */
+  C.ready(function () {
+    C.initStage();
+    AU.setBase("../assets/audio/");
+    AU.setSounds(POOLED);
+    C.addBackButton(); C.addMuteButton();
+    cv = $("space"); ctx = cv.getContext("2d");
+    for (var i = 0; i < 70; i++) stars.push(resetStar({}, false));
+    buildControls();
+    updCounters(); updMap(); idle();
+    A.add(frame);
+  });
+})();
+</script>
+</body>
+</html>

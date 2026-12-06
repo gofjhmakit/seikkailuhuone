@@ -40,6 +40,8 @@ if (logic.tahdet && logic.tahdet.selfTest) { logic.tahdet.selfTest(ok, eq); }
 if (logic.luut && logic.luut.selfTest) { logic.luut.selfTest(ok, eq); }
 if (logic.muna && logic.muna.selfTest) { logic.muna.selfTest(ok, eq); }
 if (logic.raketti && logic.raketti.selfTest) { logic.raketti.selfTest(ok, eq); }
+if (logic.ohjaamo && logic.ohjaamo.selfTest) { logic.ohjaamo.selfTest(ok, eq); }
+if (logic.avaruuslento && logic.avaruuslento.selfTest) { logic.avaruuslento.selfTest(ok, eq); }
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

@@ -678,12 +678,201 @@
     };
   })();
 
+  /* ================= 09 · Ohjaamo (spaceship cockpit) ================= */
+  var ohjaamo = (function () {
+    /* where the map screen is flying to; cycles forever */
+    var destinations = [
+      { id: "kuu", nimi: "Kuu", vari: "#cfd3e6", rengas: false },
+      { id: "mars", nimi: "Mars", vari: "#e8743f", rengas: false },
+      { id: "jupiter", nimi: "Jupiter", vari: "#e0b07a", rengas: false },
+      { id: "saturnus", nimi: "Saturnus", vari: "#ffd98a", rengas: true },
+      { id: "neptunus", nimi: "Neptunus", vari: "#5a8dff", rengas: false },
+      { id: "karkkiplaneetta", nimi: "Karkkiplaneetta", vari: "#ff8ac6", rengas: true }
+    ];
+    var radio = [
+      { nimi: "HILJAA", sounds: [] },
+      { nimi: "AVARUUS FM", sounds: ["note_lo", "note_mid", "note_hi", "note_mid"] },
+      { nimi: "KANA FM", sounds: ["cluck", "cluck", "cluck"], chicken: 0.5 },
+      { nimi: "DINO FM", sounds: ["roar", "toks", "roar"] },
+      { nimi: "ROBO FM", sounds: ["beep", "beep", "whir"] }
+    ];
+    var lights = [
+      { hex: "#7dffb0", nimi: "VIHREÄ" }, { hex: "#7cc0ff", nimi: "SININEN" },
+      { hex: "#ffd264", nimi: "KELTAINEN" }, { hex: "#ff7ab6", nimi: "PINKKI" },
+      { hex: "#c3a0ff", nimi: "VIOLETTI" }
+    ];
+    var starStyles = ["VALKOISET", "VÄRIKKÄÄT", "KULTAISET", "ISOT"];
+    var numbers = ["YKSI", "KAKSI", "KOLME", "NELJÄ", "VIISI", "KUUSI"];
+    var planetNames = ["PALLERO", "TÄPLIS", "HYMYPLANEETTA", "PULLAPLANEETTA", "KUPLA", "PIPARI", "NAPPULA"];
+    var idle = ["HEI ASTRONAUTTI!", "KAIKKI KUNNOSSA", "PAINA NAPPEJA!", "MATKA JATKUU...", "KATSO IKKUNASTA!"];
+    var chance = { button: 0.12, sw: 0.1, keypad: 0.06, toot: 0.35, hyper: 0.25, mystery: 0.35, music: 0.12 };
+    /* the guarded red button: dino comes with probability p, and for sure after `pity` misses */
+    var dino = { p: 0.45, pity: 2 };
+    function dinoComes(misses, roll) { return misses >= dino.pity || roll < dino.p; }
+    /* travel progress gained per ms at throttle thr (0..1) and hyper boost h (0..1) */
+    function travel(dtMs, thr, h) { return dtMs * (0.2 + 0.8 * thr + 3 * h) / 60000; }
+    function selfTest(ok, eq) {
+      var i, k;
+      ok(destinations.length >= 4, "ohjaamo >=4 destinations");
+      for (i = 0; i < destinations.length; i++) { ok(/^#[0-9a-f]{6}$/.test(destinations[i].vari), "ohjaamo dest colour " + destinations[i].id); }
+      for (i = 0; i < lights.length; i++) { ok(/^#[0-9a-f]{6}$/.test(lights[i].hex), "ohjaamo light hex " + i); }
+      eq(numbers.length, 6, "ohjaamo keypad 1-6");
+      eq(radio[0].sounds.length, 0, "radio station 0 is silent");
+      for (i = 1; i < radio.length; i++) { ok(radio[i].sounds.length > 0, "radio station has a jingle " + radio[i].nimi); }
+      for (k in chance) { if (chance.hasOwnProperty(k)) { ok(chance[k] > 0 && chance[k] < 1, "chance in (0,1) " + k); } }
+      /* the dino can never be dodged forever */
+      ok(dinoComes(dino.pity, 0.99), "dino guaranteed after pity misses");
+      ok(!dinoComes(0, 0.99), "dino not on a high roll with no misses");
+      ok(dinoComes(0, 0.0), "dino on a low roll");
+      /* full throttle reaches a destination in about a minute, idle in a few minutes */
+      var full = 0, slow = 0;
+      for (i = 0; i < 60; i++) { full += travel(1000, 1, 0); slow += travel(1000, 0, 0); }
+      ok(full >= 0.9 && full <= 1.1, "full throttle ~60 s per destination (" + full + ")");
+      ok(slow > 0 && slow < 0.25, "idle drift is slow but moving (" + slow + ")");
+    }
+    return {
+      destinations: destinations, radio: radio, lights: lights, starStyles: starStyles,
+      numbers: numbers, planetNames: planetNames, idle: idle, chance: chance, dino: dino,
+      dinoComes: dinoComes, travel: travel, selfTest: selfTest
+    };
+  })();
+
+  /* ================= 10 · Avaruuslento (lane shooter) ================= */
+  var avaruuslento = (function () {
+    /* things that fly at the ship. hp = hits needed; from = first level it appears */
+    var things = [
+      { id: "asteroidi", nimi: "asteroidi", hp: 1, from: 1, w: 1.0 },
+      { id: "meteori", nimi: "meteori", hp: 1, from: 2, w: 0.8, fast: 1.25 },
+      { id: "sukka", nimi: "avaruussukka", hp: 1, from: 3, w: 0.5 },
+      { id: "ankka", nimi: "kumiankka", hp: 1, from: 3, w: 0.5 },
+      { id: "jattikivi", nimi: "jättikivi", hp: 2, from: 4, w: 0.6 },
+      { id: "banaani", nimi: "avaruusbanaani", hp: 1, from: 5, w: 0.5 }
+    ];
+    var MAX_LIVES = 3;
+    function lanesFor(level) { return level >= 4 ? 5 : 3; }
+    /* lane centre y's in the 1024x600 stage (play area 96..512) */
+    function laneYs(n) {
+      var top = 96, bottom = 512, h = (bottom - top) / n, out = [], i;
+      for (i = 0; i < n; i++) { out.push(Math.round(top + h * (i + 0.5))); }
+      return out;
+    }
+    /* px per ms: slow start, gentle ramp, capped */
+    function speedFor(level) { return Math.min(0.30, 0.12 + 0.017 * (level - 1)); }
+    /* ms between spawns */
+    function spawnEveryFor(level) { return Math.max(800, 2500 - 170 * (level - 1)); }
+    /* hits needed to clear the level */
+    function targetFor(level) { return 4 + 2 * level; }
+    /* from level 6 a second thing may come at the same time (never in every lane) */
+    function doubleChance(level) { return level < 6 ? 0 : Math.min(0.45, 0.12 * (level - 5)); }
+    function typesFor(level) {
+      var out = [], i;
+      for (i = 0; i < things.length; i++) { if (things[i].from <= level) out.push(things[i]); }
+      return out;
+    }
+    /* weighted pick with an injectable roll in [0,1) so tests are deterministic */
+    function pickThing(level, roll) {
+      var ts = typesFor(level), sum = 0, i, acc = 0;
+      for (i = 0; i < ts.length; i++) sum += ts[i].w;
+      var r = (roll == null ? Math.random() : roll) * sum;
+      for (i = 0; i < ts.length; i++) { acc += ts[i].w; if (r < acc) return ts[i]; }
+      return ts[ts.length - 1];
+    }
+    /* what to spawn: "star" (collect), "heart" (extra life) or a thing */
+    function spawnKind(level, lives, roll) {
+      roll = (roll == null ? Math.random() : roll);
+      if (lives < MAX_LIVES && level >= 3 && roll < 0.05) return "heart";
+      if (roll < 0.22) return "star";
+      return "thing";
+    }
+
+    /* ---- daily records: { "YYYY-MM-DD": best level that day } ---- */
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+    function record(days, key, level) {
+      var out = {}, k, keys = [];
+      for (k in days) { if (days.hasOwnProperty(k)) out[k] = days[k]; }
+      if (!out[key] || level > out[key]) out[key] = level;
+      for (k in out) { if (out.hasOwnProperty(k)) keys.push(k); }
+      keys.sort();
+      while (keys.length > 60) { delete out[keys.shift()]; }     /* keep ~2 months */
+      return out;
+    }
+    /* today's best, the previous play day's best, the all-time best and the recent days */
+    function summary(days, todayKey) {
+      var keys = [], k, i, best = 0, prevKey = null;
+      for (k in days) { if (days.hasOwnProperty(k)) keys.push(k); }
+      keys.sort();
+      for (i = 0; i < keys.length; i++) {
+        if (days[keys[i]] > best) best = days[keys[i]];
+        if (keys[i] < todayKey) prevKey = keys[i];
+      }
+      var recent = [];
+      for (i = Math.max(0, keys.length - 5); i < keys.length; i++) recent.push({ key: keys[i], level: days[keys[i]] });
+      var today = days[todayKey] || 0, prev = prevKey ? days[prevKey] : 0;
+      return { today: today, prevKey: prevKey, prev: prev, best: best, recent: recent, improved: !!(prevKey && today > prev) };
+    }
+    /* "2026-12-05" relative to today -> "eilen" / "5.12." */
+    function dayLabel(key, todayKey) {
+      if (key === todayKey) return "tänään";
+      var p = key.split("-"), t = todayKey.split("-");
+      var a = new Date(+p[0], +p[1] - 1, +p[2]), b = new Date(+t[0], +t[1] - 1, +t[2]);
+      var diff = Math.round((b - a) / 86400000);
+      if (diff === 1) return "eilen";
+      return (+p[2]) + "." + (+p[1]) + ".";
+    }
+
+    function selfTest(ok, eq) {
+      var l, i;
+      eq(lanesFor(1), 3, "lento: 3 lanes at start"); eq(lanesFor(4), 5, "lento: 5 lanes from level 4");
+      eq(laneYs(3).length, 3, "laneYs 3"); eq(laneYs(5).length, 5, "laneYs 5");
+      for (l = 1; l < 30; l++) {
+        ok(speedFor(l + 1) >= speedFor(l), "speed never drops " + l);
+        ok(spawnEveryFor(l + 1) <= spawnEveryFor(l), "spawn gap never grows " + l);
+        ok(targetFor(l + 1) > targetFor(l), "target grows " + l);
+        ok(speedFor(l) <= 0.30 && spawnEveryFor(l) >= 800, "difficulty capped " + l);
+        ok(typesFor(l).length >= 1, "something to shoot at level " + l);
+        ok(doubleChance(l) < 0.5, "double spawn stays rare " + l);
+      }
+      ok(1024 / speedFor(1) > 7000, "level 1 is slow (>7 s to cross)");
+      eq(typesFor(1).length, 1, "only asteroids on level 1");
+      for (i = 0; i < 100; i++) { ok(pickThing(2, i / 100).from <= 2, "pickThing respects unlocks"); }
+      eq(spawnKind(1, 3, 0.01), "star", "no hearts on level 1");
+      eq(spawnKind(5, 2, 0.01), "heart", "heart when a life is missing");
+      eq(spawnKind(5, 3, 0.01), "star", "no heart at full lives");
+      eq(spawnKind(5, 3, 0.9), "thing", "mostly things");
+      /* records */
+      eq(dayKey(new Date(2026, 0, 5)), "2026-01-05", "dayKey pads");
+      var d = record({}, "2026-12-05", 4);
+      d = record(d, "2026-12-06", 3); d = record(d, "2026-12-06", 5); d = record(d, "2026-12-06", 2);
+      eq(d["2026-12-06"], 5, "record keeps the day's best");
+      var s = summary(d, "2026-12-06");
+      eq(s.today, 5, "summary today"); eq(s.prev, 4, "summary previous day"); eq(s.best, 5, "summary best");
+      ok(s.improved, "5 after 4 is an improvement");
+      eq(summary(d, "2026-12-07").today, 0, "nothing played yet today");
+      eq(summary(d, "2026-12-07").prevKey, "2026-12-06", "previous play day");
+      ok(!summary({}, "2026-12-06").improved, "first ever day is not 'improved'");
+      eq(dayLabel("2026-12-05", "2026-12-06"), "eilen", "yesterday label");
+      eq(dayLabel("2026-11-30", "2026-12-01"), "eilen", "yesterday across a month");
+      eq(dayLabel("2026-12-01", "2026-12-06"), "1.12.", "older date label");
+      var big = {}, y, m;
+      for (i = 0; i < 80; i++) { y = 2025 + Math.floor(i / 28); m = 1 + (i % 28); big = record(big, y + "-01-" + pad(m), 1); }
+      var n = 0, k; for (k in big) { if (big.hasOwnProperty(k)) n++; }
+      ok(n <= 60, "records are pruned to 60 days");
+    }
+    return {
+      things: things, MAX_LIVES: MAX_LIVES, lanesFor: lanesFor, laneYs: laneYs, speedFor: speedFor,
+      spawnEveryFor: spawnEveryFor, targetFor: targetFor, doubleChance: doubleChance, typesFor: typesFor,
+      pickThing: pickThing, spawnKind: spawnKind, dayKey: dayKey, record: record, summary: summary,
+      dayLabel: dayLabel, selfTest: selfTest
+    };
+  })();
+
   var logic = {
-    version: "1.1.0",
+    version: "1.2.0",
     util: util,
     tulivuori: tulivuori, muna: muna, luut: luut, tahdet: tahdet,
     taikapata: taikapata, salahuone: salahuone, raketti: raketti,
-    hirviopaja: hirviopaja
+    hirviopaja: hirviopaja, ohjaamo: ohjaamo, avaruuslento: avaruuslento
   };
   return logic;
 });

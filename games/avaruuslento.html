@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Avaruuslento</title>
+<link rel="stylesheet" href="../seikkailu.css">
+<link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+<style>
+  #bg { position: absolute; left: 0; top: 0; width: 1024px; height: 600px; }
+  #game { position: absolute; left: 0; top: 0; }
+  .panel {
+    position: absolute; left: 212px; top: 70px; width: 600px; height: 460px;
+    background: #2b2140; border: 6px solid #ffd264; border-radius: 30px;
+    -webkit-box-shadow: 0 10px 0 rgba(0,0,0,0.3); box-shadow: 0 10px 0 rgba(0,0,0,0.3);
+    text-align: center; color: #fff7e6; z-index: 20;
+  }
+  .panel h1 { margin: 26px 0 6px 0; font-size: 46px; color: #ffd264; text-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+  .panel .big { font-size: 34px; font-weight: 800; margin: 6px 0; }
+  .panel .info { font-size: 22px; font-weight: 700; margin: 6px 24px; color: #cfe8ff; }
+  .panel .good { color: #7dffb0; }
+  .panel .days { margin: 10px 0 0 0; height: 96px; }
+  .panel .lvl { font-size: 20px; color: #fff7e6; }
+  .panel .day {
+    display: inline-block; vertical-align: bottom; margin: 0 6px; width: 74px;
+    font-size: 15px; font-weight: 800; color: #cfd3f2;
+  }
+  .panel .bar { margin: 0 auto 4px auto; width: 34px; background: #7cc0ff; border-radius: 8px 8px 3px 3px; }
+  .panel .bar.today { background: #ffd264; }
+  .panel .go { margin-top: 16px; font-size: 32px; padding: 14px 44px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg" width="1024" height="600"></canvas>
+  <svg id="game" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <g id="lanes"></g>
+    <g id="things"></g>
+    <g id="bullets"></g>
+    <g id="ship" transform="translate(210,304)">
+      <g id="shipBody">
+        <g id="flame">
+          <polygon points="-58,-13 -104,0 -58,13" fill="#ff8a4c"/>
+          <polygon points="-58,-7 -86,0 -58,7" fill="#ffd264"/>
+        </g>
+        <polygon points="-44,-22 -68,-48 -22,-26" fill="#e8452f" stroke="#2a2440" stroke-width="4"/>
+        <polygon points="-44,22 -68,48 -22,26" fill="#e8452f" stroke="#2a2440" stroke-width="4"/>
+        <path d="M-62 -24 Q-14 -38 34 -24 Q66 -12 70 0 Q66 12 34 24 Q-14 38 -62 24 Q-70 0 -62 -24 Z" fill="#f3f6ff" stroke="#2a2440" stroke-width="4"/>
+        <path d="M-40 -29 L-28 -30 L-28 30 L-40 29 Z" fill="#7cc0ff"/>
+        <path d="M50 -17 Q70 -7 71 0 Q70 7 50 17 Q56 0 50 -17 Z" fill="#e8452f" stroke="#2a2440" stroke-width="3"/>
+        <circle cx="16" cy="-2" r="17" fill="#7cc0ff" stroke="#2a2440" stroke-width="4"/>
+        <circle cx="16" cy="0" r="11" fill="#ffd9b0"/>
+        <path d="M5 -6 Q16 -16 27 -6" fill="#8a5a2b"/>
+        <circle cx="12" cy="-1" r="2.2" fill="#2a2440"/><circle cx="21" cy="-1" r="2.2" fill="#2a2440"/>
+        <path d="M12 5 Q16 8 20 5" fill="none" stroke="#2a2440" stroke-width="2"/>
+        <path d="M6 -12 Q10 -16 16 -17" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.8"/>
+      </g>
+      <circle id="shieldBubble" cx="4" cy="0" r="66" fill="#cfe8ff" fill-opacity="0.18" stroke="#ffffff" stroke-opacity="0.8" stroke-width="4" opacity="0"/>
+      <g id="oops" opacity="0">
+        <rect x="-60" y="-112" width="120" height="44" rx="16" fill="#fff7e6" stroke="#ffd264" stroke-width="4"/>
+        <text id="oopsText" x="0" y="-80" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="26" font-weight="800" fill="#e8590c">HUPS!</text>
+      </g>
+    </g>
+    <g id="fx"></g>
+
+    <!-- HUD -->
+    <text id="levelText" x="152" y="47" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffd264">TASO 1</text>
+    <rect x="320" y="24" width="380" height="28" rx="14" fill="#1c1f33" stroke="#ffd264" stroke-width="3"/>
+    <rect id="progFill" x="324" y="28" width="0" height="20" rx="10" fill="#7dffb0"/>
+    <text id="progText" x="510" y="46" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="18" font-weight="800" fill="#ffffff">0 / 6</text>
+    <g id="hearts"></g>
+    <text id="hint" x="512" y="582" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="20" font-weight="800" fill="#cfd3f2"></text>
+    <text id="banner" x="512" y="300" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="64" font-weight="800" fill="#ffd264" stroke="#2a2440" stroke-width="3" opacity="0">TASO 2!</text>
+
+    <!-- controls: up/down on the left, AMMU on the right -->
+    <g id="btnUp" class="hot">
+      <rect x="14" y="168" width="100" height="118" rx="24" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.7" stroke-width="4"/>
+      <polygon points="64,196 94,250 34,250" fill="#ffffff" fill-opacity="0.9"/>
+    </g>
+    <g id="btnDown" class="hot">
+      <rect x="14" y="318" width="100" height="118" rx="24" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.7" stroke-width="4"/>
+      <polygon points="34,354 94,354 64,408" fill="#ffffff" fill-opacity="0.9"/>
+    </g>
+    <g id="btnFire" class="hot">
+      <circle cx="926" cy="436" r="72" fill="#e8452f" fill-opacity="0.6" stroke="#ffffff" stroke-opacity="0.8" stroke-width="5"/>
+      <circle cx="926" cy="436" r="56" fill="#ffffff" fill-opacity="0.1"/>
+      <text x="926" y="446" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffffff">AMMU</text>
+    </g>
+  </svg>
+
+  <div id="startPanel" class="panel">
+    <h1>Avaruuslento</h1>
+    <div class="info">&#9650; &#9660; vaihda kaistaa &middot; AMMU kivet kupliin!</div>
+    <div class="info">Ker&#228;&#228; t&#228;hdet. Varo kivi&#228;!</div>
+    <div id="startRecords"></div>
+    <div id="startGo" class="btn go">ALOITA</div>
+  </div>
+  <div id="overPanel" class="panel" style="display:none;">
+    <h1 id="overTitle">Hieno lento!</h1>
+    <div id="overLevel" class="big"></div>
+    <div id="overCompare" class="info"></div>
+    <div id="overRecords"></div>
+    <div id="overGo" class="btn go">LENN&#196; UUDESTAAN</div>
+  </div>
+
+  <!-- art sheet (hidden), cloned per spawn; every sprite is centred on (0,0) -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <g id="art-asteroidi">
+      <path d="M-30 -18 Q-26 -34 -6 -34 Q14 -38 26 -24 Q38 -10 32 8 Q30 28 8 32 Q-14 38 -28 24 Q-40 6 -30 -18 Z" fill="#a39788" stroke="#5a514c" stroke-width="4"/>
+      <circle cx="18" cy="-18" r="6" fill="#8a7f72"/><circle cx="-18" cy="18" r="5" fill="#8a7f72"/>
+      <ellipse cx="-10" cy="-4" rx="5" ry="7" fill="#2a2440"/><ellipse cx="9" cy="-4" rx="5" ry="7" fill="#2a2440"/>
+      <circle cx="-8" cy="-7" r="2" fill="#ffffff"/><circle cx="11" cy="-7" r="2" fill="#ffffff"/>
+      <path d="M-9 12 Q0 19 9 12" fill="none" stroke="#2a2440" stroke-width="3"/>
+    </g>
+    <g id="art-meteori">
+      <polygon points="18,-20 64,-12 44,0 70,10 18,20" fill="#ffd264" opacity="0.9"/>
+      <polygon points="14,-14 44,-6 30,2 48,8 14,14" fill="#ff8a4c"/>
+      <circle cx="0" cy="0" r="27" fill="#d9622b" stroke="#7a2f12" stroke-width="4"/>
+      <circle cx="10" cy="12" r="5" fill="#b44c1f"/>
+      <path d="M-16 -12 l9 4 M14 -12 l-9 4" stroke="#2a2440" stroke-width="3"/>
+      <circle cx="-9" cy="-3" r="4" fill="#2a2440"/><circle cx="7" cy="-3" r="4" fill="#2a2440"/>
+      <path d="M-8 9 Q0 15 8 9" fill="none" stroke="#2a2440" stroke-width="3"/>
+    </g>
+    <g id="art-sukka">
+      <path d="M-6 -36 L18 -36 L18 6 Q18 30 -6 30 L-26 30 Q-36 30 -36 20 Q-36 10 -26 8 L-6 6 Z" fill="#7cc0ff" stroke="#2a2440" stroke-width="4"/>
+      <rect x="-6" y="-36" width="24" height="10" fill="#ffffff"/>
+      <path d="M-6 -16 L18 -16 M-6 -4 L18 -4" stroke="#e8452f" stroke-width="5"/>
+      <circle cx="-22" cy="20" r="4" fill="#ffd9b0"/>
+      <circle cx="0" cy="12" r="3" fill="#2a2440"/><circle cx="10" cy="12" r="3" fill="#2a2440"/>
+    </g>
+    <g id="art-ankka">
+      <ellipse cx="6" cy="12" rx="30" ry="20" fill="#ffd264" stroke="#c48a1c" stroke-width="4"/>
+      <circle cx="-12" cy="-12" r="17" fill="#ffd264" stroke="#c48a1c" stroke-width="4"/>
+      <path d="M-28 -12 L-42 -8 L-28 -2 Z" fill="#ff8a4c" stroke="#c46a1c" stroke-width="3"/>
+      <circle cx="-16" cy="-15" r="3.5" fill="#2a2440"/>
+      <path d="M8 6 Q20 2 26 12" fill="none" stroke="#c48a1c" stroke-width="4"/>
+      <circle cx="-12" cy="-12" r="26" fill="#cfe8ff" fill-opacity="0.2" stroke="#ffffff" stroke-opacity="0.7" stroke-width="3"/>
+    </g>
+    <g id="art-jattikivi">
+      <path d="M-44 -24 Q-38 -50 -8 -50 Q22 -54 40 -34 Q56 -12 48 14 Q42 42 10 46 Q-20 52 -40 34 Q-58 8 -44 -24 Z" fill="#8f8478" stroke="#4e4640" stroke-width="5"/>
+      <circle cx="26" cy="-28" r="8" fill="#7a7065"/><circle cx="-26" cy="26" r="7" fill="#7a7065"/><circle cx="30" cy="24" r="5" fill="#7a7065"/>
+      <g data-part="face">
+        <path d="M-22 -16 l12 5 M20 -16 l-12 5" stroke="#2a2440" stroke-width="4"/>
+        <ellipse cx="-13" cy="-3" rx="6" ry="8" fill="#2a2440"/><ellipse cx="13" cy="-3" rx="6" ry="8" fill="#2a2440"/>
+        <path d="M-12 18 Q0 12 12 18" fill="none" stroke="#2a2440" stroke-width="4"/>
+      </g>
+      <g data-part="hurt" opacity="0">
+        <rect x="-30" y="-36" width="34" height="12" rx="5" fill="#ffd9b0" stroke="#c48a5a" stroke-width="2" transform="rotate(-20 -13 -30)"/>
+        <path d="M-20 -6 l12 0 M8 -6 l12 0" stroke="#2a2440" stroke-width="4"/>
+        <circle cx="0" cy="18" r="7" fill="#2a2440"/>
+      </g>
+    </g>
+    <g id="art-banaani">
+      <path d="M-34 -14 Q-20 30 30 24 Q40 22 36 14 Q-4 18 -22 -18 Z" fill="#ffe066" stroke="#b58a12" stroke-width="4"/>
+      <path d="M-22 -18 L-28 -26" stroke="#5e3d1c" stroke-width="5"/>
+      <circle cx="0" cy="8" r="3" fill="#2a2440"/><circle cx="12" cy="10" r="3" fill="#2a2440"/>
+      <path d="M2 16 Q8 20 14 16" fill="none" stroke="#2a2440" stroke-width="2.5"/>
+    </g>
+    <g id="art-star">
+      <polygon points="0,-30 9,-11 30,-9 14,6 18,27 0,17 -18,27 -14,6 -30,-9 -9,-11" fill="#ffd264" stroke="#c48a1c" stroke-width="4"/>
+      <circle cx="-6" cy="-1" r="2.5" fill="#2a2440"/><circle cx="6" cy="-1" r="2.5" fill="#2a2440"/>
+      <path d="M-5 7 Q0 11 5 7" fill="none" stroke="#2a2440" stroke-width="2.5"/>
+    </g>
+    <g id="art-heart">
+      <path d="M0 26 C-40 0 -30 -30 -12 -26 C-4 -24 0 -16 0 -12 C0 -16 4 -24 12 -26 C30 -30 40 0 0 26 Z" fill="#ff5c8a" stroke="#a8204a" stroke-width="4"/>
+      <ellipse cx="-12" cy="-12" rx="6" ry="4" fill="#ffffff" opacity="0.6"/>
+    </g>
+  </svg>
+</div>
+
+<script src="../content/logic.js"></script>
+<script src="../engine/core.js"></script>
+<script src="../engine/anim.js"></script>
+<script src="../engine/audio.js"></script>
+<script src="../engine/celebrate.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = Seik.core, A = Seik.anim, AU = Seik.audio;
+  var G = Seik.logic.avaruuslento, U = Seik.logic.util;
+
+  /* ---------- helpers ---------- */
+  function $(id) { return C.$(id); }
+  function setText(el, t) { if (!el) return; if (el.firstChild) el.firstChild.nodeValue = t; else el.appendChild(document.createTextNode(t)); }
+  function stripIds(n) { if (n.removeAttribute) n.removeAttribute("id"); var ch = n.childNodes, i; for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) stripIds(ch[i]); } }
+  function clone(id) { var s = $(id); if (!s) return null; var c = s.cloneNode(true); stripIds(c); return c; }
+  function part(root, name) {
+    if (root.getAttribute && root.getAttribute("data-part") === name) return root;
+    var ch = root.childNodes, i, r;
+    for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) { r = part(ch[i], name); if (r) return r; } }
+    return null;
+  }
+  function remove(n) { try { n.parentNode.removeChild(n); } catch (e) {} }
+  var POOLED = ["pew", "pop", "bubble", "twinkle", "toks", "tap", "pling", "success"];
+  var pooled = {};
+  (function () { for (var i = 0; i < POOLED.length; i++) pooled[POOLED[i]] = 1; })();
+  function snd(n) { if (pooled[n]) AU.play(n); else AU.playOnce(n); }
+
+  /* ---------- records ---------- */
+  var DAYS_KEY = "avaruuslento_days";
+  function today() { return G.dayKey(new Date()); }
+  function days() { return C.store.get(DAYS_KEY, {}); }
+  function noteLevel(level) { C.store.set(DAYS_KEY, G.record(days(), today(), level)); }
+  function recordsHtml(highlightToday) {
+    var s = G.summary(days(), today()), t = today(), i, h = "";
+    if (!s.recent.length) return '<div class="info">Ensimm&#228;inen lento! Kuinka pitk&#228;lle p&#228;&#228;set?</div>';
+    var max = 1;
+    for (i = 0; i < s.recent.length; i++) if (s.recent[i].level > max) max = s.recent[i].level;
+    h += '<div class="days">';
+    for (i = 0; i < s.recent.length; i++) {
+      var r = s.recent[i], hh = Math.round(10 + 44 * r.level / max);
+      h += '<div class="day"><div class="lvl">' + r.level + '</div><div class="bar' + (r.key === t && highlightToday ? " today" : "") +
+        '" style="height:' + hh + 'px"></div>' + G.dayLabel(r.key, t) + '</div>';
+    }
+    h += '</div><div class="info">Tasot p&#228;ivitt&#228;in &middot; enn&#228;tys: taso ' + s.best + '</div>';
+    return h;
+  }
+
+  /* ---------- game state ---------- */
+  var SHIP_X = 210;
+  var level = 1, lives = G.MAX_LIVES, hits = 0, lanes = 3, laneY = G.laneYs(3);
+  var shipLane = 1, shipY = laneY[1], shipMove = null;
+  var things = [], bullets = [];
+  var state = "start";       /* start | play | dying | levelup | over */
+  var spawnT = 0, fireCool = 0, shieldT = 0, lastSpawnLane = -1, loopJob = null, parts;
+
+  function drawLanes() {
+    var g = $("lanes"), i;
+    while (g.firstChild) g.removeChild(g.firstChild);
+    for (i = 0; i < laneY.length; i++) {
+      g.appendChild(C.svg("line", { x1: 130, y1: laneY[i], x2: 1024, y2: laneY[i], stroke: "#ffffff", "stroke-width": 3, "stroke-dasharray": "2 22", opacity: 0.22 }));
+      g.appendChild(C.svg("circle", { cx: 130, cy: laneY[i], r: 6, fill: "#ffffff", opacity: 0.35 }));
+    }
+  }
+  function drawHearts() {
+    var g = $("hearts"), i;
+    while (g.firstChild) g.removeChild(g.firstChild);
+    for (i = 0; i < G.MAX_LIVES; i++) {
+      var h = clone("art-heart");
+      var w = C.svg("g", { transform: "translate(" + (772 + i * 52) + ",38) scale(0.72)", opacity: i < lives ? 1 : 0.22 });
+      w.appendChild(h); g.appendChild(w);
+    }
+  }
+  function drawHud() {
+    setText($("levelText"), "TASO " + level);
+    var target = G.targetFor(level), k = Math.min(1, hits / target);
+    $("progFill").setAttribute("width", "" + Math.round(372 * k));
+    setText($("progText"), hits + " / " + target);
+    var s = G.summary(days(), today());
+    setText($("hint"), s.today ? "Tänään paras: taso " + s.today : "");
+  }
+
+  /* ---------- ship ---------- */
+  function placeShip(dy, rot) {
+    $("ship").setAttribute("transform", "translate(" + SHIP_X + "," + (shipY + (dy || 0)) + ") rotate(" + (rot || 0) + ")");
+  }
+  function moveShip(dir) {
+    if (state !== "play") return;
+    var n = shipLane + dir;
+    if (n < 0 || n >= lanes) { snd("toks"); return; }
+    shipLane = n; snd("tap");
+    var from = shipY, to = laneY[n];
+    if (shipMove) shipMove.cancel();
+    shipMove = A.tween({ duration: 150, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (t) { shipY = from + (to - from) * t; } });
+  }
+  function fire() {
+    if (state !== "play" || fireCool > 0 || bullets.length >= 5) return;
+    fireCool = 240; snd("pew");
+    var g = C.svg("g", {});
+    g.appendChild(C.svg("ellipse", { cx: -14, cy: 0, rx: 16, ry: 5, fill: "#ffd264", opacity: 0.45 }));
+    g.appendChild(C.svg("circle", { cx: 0, cy: 0, r: 9, fill: "#ffd264", stroke: "#ffffff", "stroke-width": 3 }));
+    $("bullets").appendChild(g);
+    bullets.push({ x: SHIP_X + 74, lane: shipLane, el: g });
+  }
+
+  /* ---------- spawning ---------- */
+  function freeLanes() {
+    var ok = [], i, j, busyLane;
+    for (i = 0; i < lanes; i++) {
+      busyLane = false;
+      for (j = 0; j < things.length; j++) { if (things[j].lane === i && things[j].x > 880) { busyLane = true; break; } }
+      if (!busyLane) ok.push(i);
+    }
+    return ok;
+  }
+  function spawnOne(avoidLane) {
+    var free = freeLanes(), i, cand = [];
+    for (i = 0; i < free.length; i++) if (free[i] !== avoidLane) cand.push(free[i]);
+    if (!cand.length) return -1;
+    /* don't hammer the same lane over and over */
+    var lane = U.pick(cand);
+    if (lane === lastSpawnLane && cand.length > 1 && Math.random() < 0.6) lane = U.pick(cand);
+    lastSpawnLane = lane;
+    var kind = G.spawnKind(level, lives), t, art, r = 32, hp = 1, fast = 1;
+    if (kind === "thing") { t = G.pickThing(level); art = "art-" + t.id; hp = t.hp; fast = t.fast || 1; if (t.id === "jattikivi") r = 46; }
+    else { art = "art-" + kind; r = 30; }
+    var g = C.svg("g", {}), body = clone(art);
+    g.appendChild(body); $("things").appendChild(g);
+    things.push({
+      kind: kind, id: t ? t.id : kind, x: 1080, lane: lane, r: r, hp: hp, el: g, body: body,
+      v: G.speedFor(level) * fast * (0.92 + Math.random() * 0.16), age: Math.random() * 1000, spin: kind === "star" ? 1 : 0
+    });
+    return lane;
+  }
+  function spawn() {
+    var lane = spawnOne(-1);
+    if (lane >= 0 && Math.random() < G.doubleChance(level)) spawnOne(lane);
+  }
+
+  /* ---------- hits, bubbles and pickups ---------- */
+  function floatText(x, y, t, col) {
+    var tx = C.svg("text", { x: x, y: y, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 28, "font-weight": "800", fill: col || "#7dffb0", stroke: "#2a2440", "stroke-width": 1.5 });
+    tx.appendChild(document.createTextNode(t)); $("fx").appendChild(tx);
+    A.tween({ duration: 800, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (k) { tx.setAttribute("y", "" + (y - 50 * k)); tx.setAttribute("opacity", "" + (1 - k * k)); },
+      onDone: function () { remove(tx); } });
+  }
+  function bubbleAway(th) {
+    /* the hit thing gets wrapped in a soap bubble and floats off - nothing is blown up */
+    var y = laneY[th.lane], g = th.el;
+    var b = C.svg("circle", { cx: 0, cy: 0, r: th.r + 14, fill: "#cfe8ff", "fill-opacity": 0.25, stroke: "#ffffff", "stroke-opacity": 0.85, "stroke-width": 4 });
+    g.appendChild(b);
+    g.appendChild(C.svg("path", { d: "M" + (-th.r * 0.6) + " " + (-th.r * 0.7) + " q8 -10 20 -10", fill: "none", stroke: "#ffffff", "stroke-width": 4, opacity: 0.9 }));
+    snd("bubble");
+    var x0 = th.x;
+    A.tween({ duration: 900, from: 0, to: 1, ease: "linear",
+      onUpdate: function (k) { g.setAttribute("transform", "translate(" + (x0 - 40 * k) + "," + (y - 120 * k + Math.sin(k * 12) * 6) + ") scale(" + (1 - 0.2 * k) + ")"); },
+      onDone: function () {
+        snd("pop");
+        var px = x0 - 40, py = y - 120, i;
+        for (i = 0; i < 10; i++) parts.emit(px, py, 1, { color: U.pick(["#cfe8ff", "#ffffff", "#ffd264", "#7dffb0"]), shape: "circle", size: 6 + Math.random() * 5, life: 500, gravity: 0.05 });
+        remove(g);
+      } });
+  }
+  function scored(x, y) {
+    hits++; drawHud();
+    floatText(x, y - 30, "+1");
+    if (hits >= G.targetFor(level)) levelUp();
+  }
+  function hitThing(th, i) {
+    th.hp--;
+    if (th.hp > 0) {
+      snd("toks"); th.x += 24;
+      var f = part(th.body, "face"), h = part(th.body, "hurt");
+      if (f) f.setAttribute("opacity", "0"); if (h) h.setAttribute("opacity", "1");
+      floatText(th.x, laneY[th.lane] - 30, "OHO!", "#ffd264");
+      return;
+    }
+    things.splice(i, 1);
+    bubbleAway(th);
+    scored(th.x, laneY[th.lane]);
+  }
+  function pickup(th, i) {
+    things.splice(i, 1);
+    var y = laneY[th.lane];
+    if (th.kind === "heart") {
+      lives = Math.min(G.MAX_LIVES, lives + 1); drawHearts(); snd("pling");
+      floatText(th.x, y - 30, "+1 SYDÄN", "#ff7ab6");
+    } else {
+      snd("twinkle");
+      for (var k = 0; k < 8; k++) parts.emit(th.x, y, 1, { color: U.pick(["#ffd264", "#fff3b0", "#ffffff"]), shape: "rect", size: 6 + Math.random() * 6, life: 600, gravity: 0.08 });
+    }
+    remove(th.el);
+    if (th.kind === "star") scored(th.x, y);
+  }
+
+  /* ---------- oops! (Mario-style: pop up, tumble off, come back) ---------- */
+  var OOPS = ["HUPS!", "AUTS!", "OHHOH!", "PLOINK!", "HUPSIS!"];
+  function crash() {
+    state = "dying"; lives--; drawHearts();
+    snd("hups");
+    setText($("oopsText"), U.pick(OOPS));
+    var oops = $("oops"); oops.setAttribute("opacity", "1");
+    var y0 = shipY;
+    A.tween({ duration: 380, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (k) { shipY = y0 - 90 * k; placeShip(0, -20 * k); },
+      onDone: function () {
+        oops.setAttribute("opacity", "0");
+        var y1 = shipY;
+        A.tween({ duration: 1000, from: 0, to: 1, ease: "linear",
+          onUpdate: function (k) { shipY = y1 + (720 - y1) * k * k; placeShip(0, -20 + 400 * k); },
+          onDone: function () { if (lives > 0) respawn(); else gameOver(); } });
+      } });
+  }
+  function respawn() {
+    /* clear the things near the ship so the comeback is fair */
+    var i;
+    for (i = things.length - 1; i >= 0; i--) {
+      if (things[i].x < 620) { var th = things[i]; things.splice(i, 1); fadeOut(th.el); }
+    }
+    shipLane = Math.floor(lanes / 2); var to = laneY[shipLane];
+    floatText(512, 280, "EI HAITTAA! JATKETAAN!", "#ffd264");
+    snd("boing");
+    A.tween({ duration: 600, from: 0, to: 1, ease: "outBack",
+      onUpdate: function (k) { shipY = to; $("ship").setAttribute("transform", "translate(" + (-120 + (SHIP_X + 120) * k) + "," + to + ")"); },
+      onDone: function () { shieldT = 2600; state = "play"; startLoop(); } });
+  }
+  function fadeOut(g) {
+    A.tween({ duration: 400, from: 1, to: 0, ease: "linear", onUpdate: function (k) { g.setAttribute("opacity", "" + k); }, onDone: function () { remove(g); } });
+  }
+
+  /* ---------- level up ---------- */
+  function levelUp() {
+    state = "levelup";
+    level++; hits = 0;
+    noteLevel(level);
+    var i;
+    for (i = things.length - 1; i >= 0; i--) { bubbleAway(things[i]); }
+    things = [];
+    for (i = 0; i < bullets.length; i++) remove(bullets[i].el);
+    bullets = [];
+    snd("taso");
+    var newLanes = G.lanesFor(level), msg = "TASO " + level + "!", laneChange = newLanes !== lanes;
+    Seik.celebrate(msg);
+    var b = $("banner");
+    function showBanner(t) {
+      setText(b, t);
+      A.tween({ duration: 500, from: 0, to: 1, ease: "outBack", onUpdate: function (k) { b.setAttribute("opacity", "" + Math.min(1, k)); b.setAttribute("transform", "translate(512,300) scale(" + k + ") translate(-512,-300)"); } });
+    }
+    if (laneChange) {
+      var oldY = shipY;
+      lanes = newLanes; laneY = G.laneYs(lanes);
+      shipLane = Math.min(lanes - 1, shipLane * 2);
+      drawLanes();
+      later(1100, function () { showBanner("NYT " + lanes + " KAISTAA!"); snd("whoosh"); });
+      A.tween({ duration: 400, from: 0, to: 1, ease: "outCubic", onUpdate: function (k) { shipY = oldY + (laneY[shipLane] - oldY) * k; placeShip(); } });
+    }
+    drawHud();
+    later(laneChange ? 2600 : 2000, function () {
+      b.setAttribute("opacity", "0"); spawnT = G.spawnEveryFor(level) * 0.6;
+      if (state === "levelup") { state = "play"; startLoop(); }
+    });
+  }
+  function later(ms, fn) { return setTimeout(fn, ms); }
+
+  /* ---------- game over ---------- */
+  function gameOver() {
+    state = "over";
+    noteLevel(level);
+    var s = G.summary(days(), today());
+    setText($("overTitle"), U.pick(["Hieno lento!", "Hyvä yritys!", "Upea lentäjä!"]));
+    $("overLevel").innerHTML = "P&#228;&#228;sit tasolle " + level + "!";
+    var c = "";
+    if (s.prevKey && s.today > s.prev) {
+      c = '<span class="good">' + cap(G.dayLabel(s.prevKey, today())) + " taso " + s.prev + " &#8594; t&#228;n&#228;&#228;n taso " + s.today + ". PARANSIT!</span>";
+    } else if (level >= s.best && s.best > 1 && level > 1) {
+      c = '<span class="good">Enn&#228;tystaso! Mahtavaa!</span>';
+    } else {
+      c = "P&#228;&#228;setk&#246; ensi kerralla tasolle " + (Math.max(level, s.today) + 1) + "?";
+    }
+    $("overCompare").innerHTML = c;
+    $("overRecords").innerHTML = recordsHtml(true);
+    $("overPanel").style.display = "block";
+    if (s.prevKey && s.today > s.prev && level === s.today) { later(300, function () { Seik.celebrate("Paransit!"); }); }
+  }
+  function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  /* ---------- start / restart ---------- */
+  function newGame() {
+    var i;
+    for (i = 0; i < things.length; i++) remove(things[i].el);
+    for (i = 0; i < bullets.length; i++) remove(bullets[i].el);
+    things = []; bullets = [];
+    level = 1; lives = G.MAX_LIVES; hits = 0; lanes = G.lanesFor(1); laneY = G.laneYs(lanes);
+    shipLane = 1; shipY = laneY[1]; shieldT = 0; spawnT = 1200; fireCool = 0;
+    drawLanes(); drawHearts(); drawHud(); placeShip();
+    $("startPanel").style.display = "none"; $("overPanel").style.display = "none";
+    state = "play"; noteLevel(1);
+    snd("pling");
+    startLoop();
+  }
+
+  /* ---------- background: three layers of stars drifting left ---------- */
+  var bgc, bgx, bgStars = [];
+  function initBg() {
+    bgc = $("bg"); bgx = bgc.getContext("2d");
+    for (var i = 0; i < 70; i++) bgStars.push({ x: Math.random() * 1024, y: Math.random() * 600, l: (Math.random() * 3) | 0 });
+    drawBg(0);
+  }
+  function drawBg(dt) {
+    var sp = (state === "play" ? G.speedFor(level) : 0.05), i, s;
+    bgx.fillStyle = "#120e2a"; bgx.fillRect(0, 0, 1024, 600);
+    bgx.globalAlpha = 0.18; bgx.fillStyle = "#6a3fa0"; bgx.beginPath(); bgx.arc(780, 140, 170, 0, 6.2832); bgx.fill();
+    bgx.fillStyle = "#2f6aa8"; bgx.beginPath(); bgx.arc(260, 470, 190, 0, 6.2832); bgx.fill();
+    bgx.globalAlpha = 1;
+    for (i = 0; i < bgStars.length; i++) {
+      s = bgStars[i];
+      s.x -= dt * sp * (0.15 + 0.35 * s.l);
+      if (s.x < -4) { s.x = 1028; s.y = Math.random() * 600; }
+      bgx.fillStyle = s.l === 2 ? "#ffffff" : (s.l === 1 ? "#cfd3f2" : "#7f84b0");
+      var r = 1.5 + s.l;
+      bgx.fillRect(s.x, s.y, r, r);
+    }
+  }
+
+  /* ---------- the game loop (stops when nothing is moving) ---------- */
+  function startLoop() { if (!loopJob) loopJob = A.add(step); }
+  /* the engine drops a job that returns false; forget our handle then so startLoop can re-add it */
+  function step(dt) { var keep = tick(dt) !== false && state === "play" && !paused; if (!keep) loopJob = null; return keep; }
+  var flameT = 0;
+  function tick(dt) {
+    if (state !== "play" || paused) return false;
+    var i, j, th, b;
+    drawBg(dt);
+    flameT += dt;
+    $("flame").setAttribute("transform", "translate(-58,0) scale(" + (0.85 + 0.25 * Math.sin(flameT / 60)) + ",1) translate(58,0)");
+    placeShip(Math.sin(flameT / 300) * 3, 0);
+    if (fireCool > 0) fireCool -= dt;
+    if (shieldT > 0) { shieldT -= dt; $("shieldBubble").setAttribute("opacity", shieldT > 0 ? "" + (0.6 + 0.4 * Math.sin(flameT / 160)) : "0"); }
+
+    /* spawn */
+    spawnT -= dt;
+    if (spawnT <= 0) { spawn(); spawnT = G.spawnEveryFor(level) * (0.85 + Math.random() * 0.3); }
+
+    /* bullets */
+    for (i = bullets.length - 1; i >= 0; i--) {
+      b = bullets[i]; b.x += 0.9 * dt;
+      b.el.setAttribute("transform", "translate(" + b.x + "," + laneY[b.lane] + ")");
+      var hitIdx = -1;
+      for (j = 0; j < things.length; j++) {
+        th = things[j];
+        if (th.kind === "thing" && th.lane === b.lane && b.x > th.x - th.r - 8 && b.x < th.x + th.r) { hitIdx = j; break; }
+      }
+      if (hitIdx >= 0) { remove(b.el); bullets.splice(i, 1); hitThing(things[hitIdx], hitIdx); if (state !== "play") return; continue; }
+      if (b.x > 1060) { remove(b.el); bullets.splice(i, 1); }
+    }
+
+    /* things */
+    for (i = things.length - 1; i >= 0; i--) {
+      th = things[i];
+      th.x -= th.v * dt; th.age += dt;
+      var rot = th.spin ? (th.age / 12) % 360 : Math.sin(th.age / 500) * 10;
+      th.el.setAttribute("transform", "translate(" + th.x + "," + (laneY[th.lane] + Math.sin(th.age / 380) * 4) + ") rotate(" + rot + ")");
+      if (th.lane === shipLane && Math.abs(th.x - (SHIP_X + 8)) < th.r + 40) {
+        if (th.kind !== "thing") { pickup(th, i); if (state !== "play") return; continue; }
+        if (shieldT > 0) { things.splice(i, 1); bubbleAway(th); snd("boing"); continue; }
+        crash(); return false;
+      }
+      if (th.x < -80) { remove(th.el); things.splice(i, 1); }
+    }
+    return true;
+  }
+
+  /* ---------- pause when the tab/app is hidden ---------- */
+  var paused = false;
+  function onVis() {
+    var hidden = document.hidden || document.webkitHidden;
+    paused = !!hidden;
+    if (!paused && state === "play") startLoop();
+  }
+
+  /* ---------- boot ---------- */
+  C.ready(function () {
+    C.initStage();
+    AU.setBase("../assets/audio/");
+    AU.setSounds(POOLED);
+    C.addBackButton(); C.addMuteButton();
+    parts = A.Particles({ w: 1024, h: 600, parent: $("stage"), zIndex: 5 });
+    initBg(); drawLanes(); drawHearts(); drawHud(); placeShip();
+    $("startRecords").innerHTML = recordsHtml(false);
+    C.tap($("btnUp"), function () { moveShip(-1); });
+    C.tap($("btnDown"), function () { moveShip(1); });
+    C.tap($("btnFire"), fire);
+    C.tap($("startGo"), newGame);
+    C.tap($("overGo"), newGame);
+    document.addEventListener("keydown", function (e) {
+      var k = e.keyCode;
+      if (k === 38 || k === 87) { moveShip(-1); e.preventDefault(); }
+      else if (k === 40 || k === 83) { moveShip(1); e.preventDefault(); }
+      else if (k === 32 || k === 13) {
+        e.preventDefault();
+        if (state === "play") fire(); else if (state === "start" || state === "over") newGame();
+      }
+    }, false);
+    /* headless-test hook (only with ?test=1 in the URL) */
+    if (/[?&]test=1/.test(location.search)) {
+      window.__lento = { info: function () { return { state: state, level: level, lives: lives, hits: hits, lanes: lanes, things: things.length, shipLane: shipLane }; },
+        levelUp: levelUp, crash: crash, spawn: spawn };
+    }
+    document.addEventListener("visibilitychange", onVis, false);
+    document.addEventListener("webkitvisibilitychange", onVis, false);
+  });
+})();
+</script>
+</body>
+</html>

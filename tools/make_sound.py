@@ -200,6 +200,54 @@ def _voice_builder(part_id):
     return lambda: tone(f0, f1, dur, 0.26, kind, 4.5, 0.15)
 
 
+# --- ohjaamo (cockpit) + avaruuslento (lane shooter) ---
+def glide(f_of_t, dur, amp=0.25, kind="sine", decay=3.0):
+    """Phase-integrated tone whose frequency follows f_of_t(t) - for wobbles and slides."""
+    n = int(SR * dur)
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / SR
+        ph += f_of_t(t) / SR
+        x = ph - math.floor(ph)
+        if kind == "square":
+            v = 1.0 if x < 0.5 else -1.0
+        elif kind == "tri":
+            v = 4.0 * abs(x - 0.5) - 1.0
+        else:
+            v = math.sin(2 * math.pi * x)
+        out.append(amp * math.exp(-decay * t) * v)
+    return out
+
+
+def own_noise(seed, *a):
+    """noise() with a private seed, so adding sounds never shifts the shared random
+    sequence that the older noise-based sounds were baked with."""
+    st = random.getstate(); random.seed(seed)
+    try:
+        return noise(*a)
+    finally:
+        random.setstate(st)
+
+
+def s_bonk():   return mix(glide(lambda t: 210 - 140 * min(1, t / 0.12), 0.16, 0.36, "sine", 10), own_noise(101, 0.08, 0.2, 14, 0.3))  # dino head meets glass
+def s_boing():  return glide(lambda t: 260 + 170 * math.sin(2 * math.pi * 11 * t) * math.exp(-5 * t) + 120 * t, 0.55, 0.26, "sine", 3.5)  # spring
+def s_toot():
+    honk = lambda d: mix(tone(330, 330, d, 0.16, "square", 1.2), tone(415, 415, d, 0.12, "square", 1.2))
+    return seq(honk(0.16), silence(0.06), honk(0.3))                                   # horn: TÖÖT TÖÖT
+def s_warp():   return mix(glide(lambda t: 180 + 1700 * (t / 0.8) ** 2, 0.8, 0.18, "sine", 1.2), own_noise(102, 0.8, 0.08, 1.5, 0.6))  # hyperjump
+def s_ufo():    return glide(lambda t: 700 + 160 * math.sin(2 * math.pi * 7 * t), 0.9, 0.16, "sine", 1.0)  # wobbly flying saucer
+def s_pew():    return glide(lambda t: 1300 - 800 * (t / 0.13), 0.13, 0.16, "square", 9)                   # soft laser "piu"
+def s_hups():
+    slide = glide(lambda t: 900 * (0.27 ** (t / 0.8)) + 4 * math.sin(2 * math.pi * 9 * t), 0.8, 0.24, "sine", 0.8)
+    return seq(tone(660, 880, 0.08, 0.2, "sine", 6), slide)                           # "hups!" slide-whistle down
+def s_taso():
+    up = []
+    for f in (523.25, 659.25, 783.99, 1046.5, 1318.5):
+        up += tone(f, f, 0.075, 0.26, "tri", 7, 0.25)
+    return up + mix(tone(1046.5, 1046.5, 0.45, 0.14, "sine", 3.5), tone(1318.5, 1318.5, 0.45, 0.11, "sine", 3.5),
+                    tone(1568.0, 1568.0, 0.45, 0.11, "sine", 3.5))                       # level up!
+
+
 def s_success():
     parts = []
     for f, d in [(523.25, 0.11), (659.25, 0.11), (783.99, 0.11), (1046.5, 0.16)]:
@@ -232,6 +280,8 @@ SOUNDS = {
     "rustle": s_rustle, "snore": s_snore, "horse": s_horse, "musicbox": s_musicbox,
     "fire": s_fire, "unlock": s_unlock, "boil": s_boil, "whistle": s_whistle, "drip": s_drip,
     "clatter": s_clatter, "gear": s_gear, "beep": s_beep, "rattle": s_rattle, "whir": s_whir,
+    "bonk": s_bonk, "boing": s_boing, "toot": s_toot, "warp": s_warp, "ufo": s_ufo,
+    "pew": s_pew, "hups": s_hups, "taso": s_taso,
     "success": s_success,
 }
 

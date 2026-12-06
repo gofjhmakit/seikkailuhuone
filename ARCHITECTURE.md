@@ -1,8 +1,10 @@
 # Seikkailuhuone — architecture
 
-A cosy offline kids' game app: one hub ("Adventure Room") with doors to 8 little
+A cosy offline kids' game app: one hub ("Adventure Room") with doors to 10 little
 games. Finnish, for a 5–7-year-old learning to read. Calm point-and-click / find /
-tinker — **no speed, no timers, no flashing**.
+tinker — **no speed, no timers, no flashing**. The one deliberate exception is
+Avaruuslento, a gentle lane shooter: it is timed, but slow at the start, with no
+flashing and no scary failure (a hit is a "HUPS!" tumble and you fly on).
 
 ## Dual target (one codebase)
 - **Old:** Acer Iconia B1 — Android 4.1.2, old WebKit, 512 MB RAM, weak PowerVR
@@ -24,7 +26,8 @@ tinker — **no speed, no timers, no flashing**.
 
 ## Layout
 ```
-index.html            Hub: the Adventure Room, 8 doors
+index.html            Hub: the Adventure Room, 10 doors (5x2; each door's art keeps its
+                      original coordinates and is placed by a transform)
 seikkailu.css         Shared styles (WebKit-safe)
 engine/
   core.js             Seik.core: stage scaling, tap, nav, storage, SVG + back/mute buttons
@@ -34,7 +37,8 @@ engine/
 content/
   logic.js            Seik.logic: UMD single-source-of-truth DATA + pure generators (also used by tests)
 games/
-  <slug>.html         One thin DOM page per game (currently stubs: "Tulossa pian")
+  <slug>.html         One page per game (most built from <slug>.template.html + design art;
+                      ohjaamo + avaruuslento keep their art inline, no build step)
   _stub.html          Template the stubs were copied from
 assets/audio/*.wav    Generated sounds (tiny)
 tools/make_sound.py   Regenerate the WAVs
@@ -57,4 +61,10 @@ review.html           The idea-review page shown to the client
 6. `node tests/run-tests.js` before shipping.
 
 ## Slugs
-tulivuori · muna · luut · tahdet · taikapata · salahuone · raketti · hirviopaja
+tulivuori · muna · luut · tahdet · taikapata · salahuone · raketti · hirviopaja ·
+ohjaamo · avaruuslento
+
+## Memory on the 512 MB tablet
+Each `setSounds()` name preloads a pool of 2 `Audio` objects. Pages with many sounds
+(ohjaamo, avaruuslento) pool only the frequent ones and play rare ones with
+`Seik.audio.playOnce()`, which creates the element on demand.
