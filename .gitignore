@@ -9,6 +9,13 @@ app/build/
 app/obj/
 app/gen/
 
+# Phone build (app-phone/): build/gen/obj are generated; assets/ is a staged
+# copy of the adventure-room runtime that build.sh rebuilds — keep it out of the repo.
+app-phone/build/
+app-phone/obj/
+app-phone/gen/
+app-phone/assets/
+
 # Signing keys — NEVER publish these
 *.keystore
 *.jks
