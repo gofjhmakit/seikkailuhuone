@@ -568,20 +568,22 @@
 
   /* ===================== 06 · Salahuone (10-room point-and-click house) ===================== */
   var salahuone = (function () {
-    var rooms = ["eteinen", "keittio", "olohuone", "kirjasto", "kasvihuone", "paja", "ullakko", "luuhuone", "kellari", "tahtitorni"];
+    var rooms = ["eteinen", "keittio", "olohuone", "kirjasto", "kasvihuone", "paja", "ullakko", "luuhuone", "kellari", "tahtitorni", "makuuhuone", "kylpyhuone"];
 
     /* navigation: room -> { hotspotBaseId: targetRoom } */
     var nav = {
       eteinen: { doorKeittio: "keittio", doorOlohuone: "olohuone", doorKasvihuone: "kasvihuone", stairsUp: "kirjasto", trapdoor: "kellari" },
       keittio: { navHome: "eteinen", navDown: "kellari" },
       olohuone: { navHome: "eteinen", navRight: "kasvihuone" },
-      kasvihuone: { navHome: "eteinen", navLeft: "olohuone" },
+      kasvihuone: { navHome: "eteinen", navLeft: "olohuone", navRight: "makuuhuone" },
       kirjasto: { navHome: "eteinen", navRight: "paja", navUp: "ullakko" },
       paja: { navHome: "eteinen", navLeft: "kirjasto", navUp: "ullakko" },
       ullakko: { navHome: "eteinen", navDown: "kirjasto", navUp: "tahtitorni" },
       luuhuone: { navHome: "eteinen", navBack: "kellari" },
       kellari: { navHome: "eteinen", navDown: "luuhuone" },
-      tahtitorni: { navHome: "eteinen", navDown: "ullakko" }
+      tahtitorni: { navHome: "eteinen", navDown: "ullakko" },
+      makuuhuone: { navHome: "eteinen", navLeft: "kasvihuone", navRight: "kylpyhuone" },
+      kylpyhuone: { navHome: "eteinen", navLeft: "makuuhuone" }
     };
 
     /* per-object reaction: baseId -> { s: soundName, t: Finnish line } */
@@ -595,7 +597,9 @@
       ullakko: { porthole: { s: "whoosh", t: "lepakko lensi ohi." }, owl: { s: "hoot", t: "huhuu, sanoo pöllö." }, spider: { s: "whoosh", t: "hei! sanoo hämähäkki." }, crates: { s: "creak", t: "vanhaa tavaraa." }, rockhorse: { s: "horse", t: "iihaha!" }, teddy: { s: "tap", t: "nalle vilkuttaa: piip!" }, musicbox: { s: "musicbox", t: "soittorasia soi." } },
       luuhuone: { dino: { s: "roar", t: "karjuu: roaar!" }, sandpit: { s: "rustle", t: "harjaa hiekkaa." }, fossil: { s: "chime", t: "kivettymä! löytö." }, dinoEgg: { s: "creak", t: "muna heiluu." }, amber: { s: "tap", t: "ötökkä kivessä!" }, skull: { s: "rattle", t: "kallo kalisee." }, footprint: { s: "rustle", t: "iso jalanjälki!" } },
       kellari: { jars: { s: "chime", t: "purkit kilisee." }, barrel: { s: "ribbit", t: "kvak! sammakko!" }, mushrooms: { s: "chime", t: "sienet hohtaa: pling." }, dragon: { s: "snore", t: "zzz... pöh." } },
-      tahtitorni: { telescope: { s: "whir", t: "näen tähden!" }, rocket: { s: "whoosh", t: "pöö! raketti." }, moonGlobe: { s: "chime", t: "kuu hohtaa." }, chart: { s: "chime", t: "lohikäärme tähdissä!" }, starJar: { s: "chime", t: "täynnä tähtösiä." }, towerDragon: { s: "snore", t: "lohikäärme odottaa." } }
+      tahtitorni: { telescope: { s: "whir", t: "näen tähden!" }, rocket: { s: "whoosh", t: "pöö! raketti." }, moonGlobe: { s: "chime", t: "kuu hohtaa." }, chart: { s: "chime", t: "lohikäärme tähdissä!" }, starJar: { s: "chime", t: "täynnä tähtösiä." }, towerDragon: { s: "snore", t: "lohikäärme odottaa." } },
+      makuuhuone: { bed: { s: "snore", t: "zzz... joku nukkuu." }, babyDragon: { s: "snore", t: "pikkulohikäärme: pöh." }, toybox: { s: "clatter", t: "lelut kolisee." }, bedwin: { s: "chime", t: "tähdet tuikkii ikkunassa." }, slippers: { s: "rustle", t: "tohvelit odottaa." }, drawer: { s: "creak", t: "laatikko narahtaa." }, nightlamp: { s: "tap", t: "yölamppu loistaa." } },
+      kylpyhuone: { duck: { s: "ribbit", t: "kvaak! kumiankka." }, tub: { s: "boil", t: "pulp pulp, kuplia!" }, bathmirror: { s: "chime", t: "kuka siellä peilissä?" }, tap: { s: "drip", t: "vesi roiskuu: tsss." }, toilet: { s: "boil", t: "pytty: pulp!" }, towel: { s: "rustle", t: "pehmeä pyyhe." }, cabinet: { s: "creak", t: "kaappi aukeaa." } }
     };
 
     /* light toggles (baseId that flips #dim) per room */
@@ -612,9 +616,10 @@
       ["ullakko", "crates"], ["ullakko", "rockhorse"],
       ["luuhuone", "sandpit"], ["luuhuone", "skull"],
       ["kellari", "barrel"], ["kellari", "jars"],
-      ["tahtitorni", "telescope"], ["tahtitorni", "starJar"], ["tahtitorni", "chart"]
+      ["tahtitorni", "telescope"], ["tahtitorni", "starJar"], ["tahtitorni", "chart"],
+      ["makuuhuone", "toybox"], ["makuuhuone", "babyDragon"], ["kylpyhuone", "tub"], ["kylpyhuone", "cabinet"]
     ];
-    /* 8 key spots with the hall clue line + matching clue icon */
+    /* key hiding spots across the house (assignQuest picks 5). clue/icon kept for flavour */
     var keySpots = [
       { room: "olohuone", id: "picture", clue: "avain on taulun takana.", icon: "ic_picture" },
       { room: "olohuone", id: "rug", clue: "avain on maton alla.", icon: "ic_rug" },
@@ -623,13 +628,20 @@
       { room: "ullakko", id: "musicbox", clue: "avain on soittorasiassa.", icon: "ic_musicbox" },
       { room: "ullakko", id: "rockhorse", clue: "avain on keinuhevosen alla.", icon: "ic_horse" },
       { room: "kellari", id: "barrel", clue: "avain on tynnyrissä.", icon: "ic_barrel" },
-      { room: "kellari", id: "jars", clue: "avain on purkissa.", icon: "ic_jar" }
+      { room: "keittio", id: "cupboard", clue: "avain on kaapissa.", icon: "ic_cup" },
+      { room: "paja", id: "bench", clue: "avain on työpöydällä.", icon: "ic_bench" },
+      { room: "luuhuone", id: "sandpit", clue: "avain on hiekassa.", icon: "ic_sand" },
+      { room: "makuuhuone", id: "drawer", clue: "avain on lipastossa.", icon: "ic_drawer" },
+      { room: "makuuhuone", id: "toybox", clue: "avain on lelulaatikossa.", icon: "ic_toy" },
+      { room: "kylpyhuone", id: "cabinet", clue: "avain on kylpykaapissa.", icon: "ic_cabinet" },
+      { room: "tahtitorni", id: "starJar", clue: "avain on tähtipurkissa.", icon: "ic_jar" }
     ];
     /* candidate mouse niches */
     var mouseNiches = [
       ["keittio", "mousehole"], ["keittio", "cupboard"], ["olohuone", "shelf"], ["olohuone", "plant"],
       ["kirjasto", "chair"], ["kasvihuone", "pots"], ["paja", "bench"], ["paja", "toolboard"],
-      ["ullakko", "crates"], ["luuhuone", "sandpit"], ["kellari", "jars"], ["eteinen", "coatrack"]
+      ["ullakko", "crates"], ["luuhuone", "sandpit"], ["kellari", "jars"], ["eteinen", "coatrack"],
+      ["makuuhuone", "slippers"], ["kylpyhuone", "tub"]
     ];
     var treasures = [
       { id: "tr_coins", nimi: "kultakolikot" }, { id: "tr_starmap", nimi: "tähtikartta" },
@@ -641,33 +653,36 @@
     function key(room, id) { return room + "/" + id; }
     /* randomly assign the 9 hidden items; returns the plan the engine drives */
     function assignQuest() {
-      var assign = {}, i, n;
+      var assign = {}, i;
       function add(room, id, type) { var k = key(room, id); (assign[k] = assign[k] || []).push(type); }
       var stars = util.pickDistinct(starNiches, 5);
       for (i = 0; i < stars.length; i++) { add(stars[i][0], stars[i][1], "star"); }
-      var ks = util.pick(keySpots); add(ks.room, ks.id, "key");
+      var keys = util.pickDistinct(keySpots, 5);           /* the 5-key quest */
+      for (i = 0; i < keys.length; i++) { add(keys[i].room, keys[i].id, "key"); }
       var mice = util.pickDistinct(mouseNiches, 3);
       for (i = 0; i < mice.length; i++) { add(mice[i][0], mice[i][1], "mouse"); }
-      return { assign: assign, keyClue: ks.clue, keyIcon: ks.icon, treasure: util.pick(treasures) };
+      return { assign: assign, keyHint: "Etsi myös 5 avainta! Ne avaavat kellarin arkun.", treasure: util.pick(treasures) };
     }
 
     function selfTest(ok, eq) {
       var i, r, b;
-      eq(rooms.length, 10, "salahuone 10 rooms");
+      eq(rooms.length, 12, "salahuone 12 rooms");
       /* every nav target is a real room */
       for (r in nav) { if (!nav.hasOwnProperty(r)) continue; for (b in nav[r]) { if (!nav[r].hasOwnProperty(b)) continue; ok(rooms.indexOf(nav[r][b]) >= 0, "nav target real: " + r + "." + b); } }
-      ok(starNiches.length >= 18, ">=18 star niches (" + starNiches.length + ")");
-      eq(keySpots.length, 8, "8 key spots");
+      ok(starNiches.length >= 22, ">=22 star niches (" + starNiches.length + ")");
+      ok(keySpots.length >= 10, ">=10 key spots (" + keySpots.length + ")");
       ok(mouseNiches.length >= 12, ">=12 mouse niches");
       eq(treasures.length, 8, "8 treasures");
       /* every niche references a room that exists */
       for (i = 0; i < starNiches.length; i++) { ok(rooms.indexOf(starNiches[i][0]) >= 0, "star niche room real: " + starNiches[i][0]); }
-      /* assignQuest places exactly 5 stars, 1 key, 3 mice */
+      for (i = 0; i < keySpots.length; i++) { ok(rooms.indexOf(keySpots[i].room) >= 0, "key spot room real: " + keySpots[i].room); }
+      for (i = 0; i < mouseNiches.length; i++) { ok(rooms.indexOf(mouseNiches[i][0]) >= 0, "mouse niche room real: " + mouseNiches[i][0]); }
+      /* assignQuest places exactly 5 stars, 5 keys, 3 mice */
       for (i = 0; i < 60; i++) {
         var q = assignQuest(), stars = 0, keys = 0, mice = 0, k;
         for (k in q.assign) { if (!q.assign.hasOwnProperty(k)) continue; var a = q.assign[k], j; for (j = 0; j < a.length; j++) { if (a[j] === "star") stars++; else if (a[j] === "key") keys++; else if (a[j] === "mouse") mice++; } }
-        eq(stars, 5, "quest 5 stars"); eq(keys, 1, "quest 1 key"); eq(mice, 3, "quest 3 mice");
-        ok(!!q.keyClue && !!q.treasure, "quest has clue + treasure");
+        eq(stars, 5, "quest 5 stars"); eq(keys, 5, "quest 5 keys"); eq(mice, 3, "quest 3 mice");
+        ok(!!q.keyHint && !!q.treasure, "quest has key hint + treasure");
       }
     }
 
