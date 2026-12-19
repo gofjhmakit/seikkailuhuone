@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Hirviöjuoksu</title>
+<link rel="stylesheet" href="../seikkailu.css">
+<link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+<style>
+  #bg { position: absolute; left: 0; top: 0; width: 1024px; height: 600px; }
+  #game { position: absolute; left: 0; top: 0; }
+  .panel {
+    position: absolute; left: 262px; top: 110px; width: 500px; height: 380px;
+    background: #2b2140; border: 6px solid #ffd264; border-radius: 30px;
+    -webkit-box-shadow: 0 10px 0 rgba(0,0,0,0.3); box-shadow: 0 10px 0 rgba(0,0,0,0.3);
+    text-align: center; color: #fff7e6; z-index: 20;
+  }
+  .panel h1 { margin: 24px 0 6px 0; font-size: 44px; color: #ffd264; text-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+  .panel .info { font-size: 22px; font-weight: 700; margin: 8px 30px; color: #cfe8ff; }
+  .panel .big { font-size: 30px; font-weight: 800; margin: 8px 0; }
+  .panel .good { color: #7dffb0; }
+  .panel .go { margin-top: 16px; font-size: 30px; padding: 14px 40px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg" width="1024" height="600"></canvas>
+  <svg id="game" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <g id="obstacles"></g>
+    <g id="foods"></g>
+    <g id="runner">
+      <g id="runnerSpin">
+        <g id="runnerInner"></g>
+        <g id="fire" opacity="0">
+          <path d="M60 -44 Q96 -58 116 -40 Q104 -34 112 -22 Q92 -30 60 -32 Z" fill="#ff8a4c"/>
+          <path d="M66 -42 Q92 -50 104 -40 Q96 -36 100 -28 Q84 -34 66 -34 Z" fill="#ffd264"/>
+        </g>
+      </g>
+    </g>
+    <g id="fx"></g>
+
+    <!-- HUD -->
+    <text id="distText" x="30" y="46" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffd264">0 m</text>
+    <g id="hearts"></g>
+    <text id="hint" x="512" y="584" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="20" font-weight="800" fill="#cfd3f2">Napauta = hyppy &middot; ilmassa toinen napautus = voltti</text>
+    <text id="banner" x="512" y="200" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="46" font-weight="800" fill="#ff8a4c" stroke="#2a2440" stroke-width="3" opacity="0">HUPS!</text>
+  </svg>
+
+  <div id="startPanel" class="panel">
+    <h1>Hirviöjuoksu</h1>
+    <div class="info">Napauta ruutua niin hirviö hyppää!</div>
+    <div class="info">Sy&ouml; ruokaa &rarr; puhallat tulta ja poltat esteet!</div>
+    <div id="startBest" class="info"></div>
+    <div id="startGo" class="btn go">ALOITA</div>
+  </div>
+  <div id="overPanel" class="panel" style="display:none;">
+    <h1 id="overTitle">Hieno juoksu!</h1>
+    <div id="overDist" class="big"></div>
+    <div id="overCompare" class="info"></div>
+    <div id="overGo" class="btn go">JUOKSE UUDESTAAN</div>
+  </div>
+
+  <!-- art: obstacles + foods, centred on (0,0) -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <g id="art-kivi">
+      <path d="M-24 18 Q-30 -12 -6 -16 Q12 -24 24 -8 Q30 8 18 18 Q-2 26 -16 22 Z" fill="#7a6f86" stroke="#4a4150" stroke-width="4"/>
+      <path d="M-12 -2 Q0 -8 10 0" fill="none" stroke="#4a4150" stroke-width="3"/>
+    </g>
+    <g id="art-kaktus">
+      <rect x="-10" y="-32" width="20" height="62" rx="9" fill="#3aa64a" stroke="#2b7d39" stroke-width="4"/>
+      <path d="M-10 0 q-18 0 -18 -16 q0 -8 8 -8" fill="none" stroke="#2b7d39" stroke-width="12" stroke-linecap="round"/>
+      <path d="M10 8 q18 0 18 -16 q0 -8 -8 -8" fill="none" stroke="#2b7d39" stroke-width="12" stroke-linecap="round"/>
+      <path d="M-4 -20 l0 10 M4 -4 l0 10" stroke="#1e5a28" stroke-width="2.5"/>
+    </g>
+    <g id="art-tukki">
+      <rect x="-32" y="-16" width="64" height="32" rx="12" fill="#8a5a2b" stroke="#5e3d1c" stroke-width="4"/>
+      <ellipse cx="28" cy="0" rx="8" ry="14" fill="#c48a5a" stroke="#5e3d1c" stroke-width="3"/>
+      <circle cx="28" cy="0" r="4" fill="#8a5a2b"/>
+    </g>
+    <g id="art-pizza">
+      <polygon points="0,-24 22,22 -22,22" fill="#ffd264" stroke="#c9922f" stroke-width="3"/>
+      <polygon points="0,-24 18,14 -18,14" fill="#ff8a4c"/>
+      <circle cx="-6" cy="4" r="4" fill="#e8452f"/><circle cx="7" cy="8" r="4" fill="#e8452f"/><circle cx="2" cy="-6" r="3.5" fill="#e8452f"/>
+    </g>
+    <g id="art-hampurilainen">
+      <path d="M-22 -14 Q0 -30 22 -14 Z" fill="#ffb43d" stroke="#c77f1e" stroke-width="3"/>
+      <rect x="-22" y="-14" width="44" height="8" fill="#3aa64a"/>
+      <rect x="-22" y="-6" width="44" height="10" rx="3" fill="#8a5a2b"/>
+      <path d="M-22 4 Q0 16 22 4 L22 -2 L-22 -2 Z" fill="#ffd264" stroke="#c77f1e" stroke-width="3"/>
+      <circle cx="-10" cy="-20" r="1.6" fill="#fff"/><circle cx="2" cy="-23" r="1.6" fill="#fff"/><circle cx="12" cy="-19" r="1.6" fill="#fff"/>
+    </g>
+    <g id="art-taco">
+      <path d="M-24 14 A24 24 0 0 1 24 14 Z" fill="#ffd264" stroke="#c9922f" stroke-width="3"/>
+      <path d="M-18 8 A18 14 0 0 1 18 8 Z" fill="#3aa64a"/>
+      <circle cx="-6" cy="8" r="4" fill="#e8452f"/><circle cx="7" cy="9" r="4" fill="#ff8a4c"/>
+    </g>
+    <g id="art-karkki">
+      <circle cx="0" cy="0" r="14" fill="#e64980" stroke="#a82e4a" stroke-width="3"/>
+      <polygon points="-14,0 -26,-9 -26,9" fill="#ff9bc0" stroke="#a82e4a" stroke-width="2"/>
+      <polygon points="14,0 26,-9 26,9" fill="#ff9bc0" stroke="#a82e4a" stroke-width="2"/>
+      <path d="M-5 -4 Q0 -8 5 -4" fill="none" stroke="#fff" stroke-width="2.5"/>
+    </g>
+    <g id="art-heart">
+      <path d="M0 22 C-34 0 -26 -26 -10 -22 C-3 -20 0 -14 0 -10 C0 -14 3 -20 10 -22 C26 -26 34 0 0 22 Z" fill="#ff5c8a" stroke="#a8204a" stroke-width="4"/>
+    </g>
+    <g id="p-base-shadow">
+    <ellipse cx="200" cy="408" rx="100" ry="18" fill="#000000" opacity="0.20"/>
+  </g>
+<g id="p-wing-none"></g>
+<g id="p-wing-nahka" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-nahka-flap">
+      <path d="M160 220 q-70 -70 -108 -78 q10 26 2 44 q22 -4 30 12 q-18 2 -14 22 q22 -6 30 10 q-16 6 -8 24 q40 -24 76 -30 Z" fill="#ff8a4c" stroke="#c75a2a"/>
+      <path d="M240 220 q70 -70 108 -78 q-10 26 -2 44 q-22 -4 -30 12 q18 2 14 22 q-22 -6 -30 10 q16 6 8 24 q-40 -24 -76 -30 Z" fill="#ff8a4c" stroke="#c75a2a"/>
+    </g>
+  </g>
+<g id="p-wing-hoyhen" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-hoyhen-flap">
+      <path d="M160 222 q-56 -24 -96 -70 q10 40 6 66 q18 -16 34 -6 q-10 -22 2 -38 q14 20 32 16 q-8 -20 6 -34 q10 24 16 42 Z" fill="#cfe8ff" stroke="#8fb8db"/>
+      <path d="M240 222 q56 -24 96 -70 q-10 40 -6 66 q-18 -16 -34 -6 q10 -22 -2 -38 q-14 20 -32 16 q8 -20 -6 -34 q-10 24 -16 42 Z" fill="#cfe8ff" stroke="#8fb8db"/>
+    </g>
+  </g>
+<g id="p-wing-perho" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-perho-flap">
+      <ellipse cx="108" cy="176" rx="46" ry="38" fill="#ffd264" stroke="#c9922f"/>
+      <ellipse cx="124" cy="244" rx="34" ry="30" fill="#ffb43d" stroke="#c77f1e"/>
+      <ellipse cx="292" cy="176" rx="46" ry="38" fill="#ffd264" stroke="#c9922f"/>
+      <ellipse cx="276" cy="244" rx="34" ry="30" fill="#ffb43d" stroke="#c77f1e"/>
+      <circle cx="108" cy="176" r="10" fill="#e8452f"/>
+      <circle cx="292" cy="176" r="10" fill="#e8452f"/>
+    </g>
+  </g>
+<g id="p-wing-surri" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-surri-flap">
+      <ellipse cx="146" cy="192" rx="34" ry="20" fill="#cfe8ff" stroke="#8fb8db" opacity="0.92"/>
+      <ellipse cx="254" cy="192" rx="34" ry="20" fill="#cfe8ff" stroke="#8fb8db" opacity="0.92"/>
+    </g>
+  </g>
+<g id="p-wing-porro" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-porro-flap">
+      <path d="M160 220 q-20 -40 -54 -40 q-36 0 -34 34 q-30 6 -18 36 q40 6 60 -6 q28 -8 46 -24 Z" fill="#fff7e6" stroke="#d9c89a"/>
+      <path d="M240 220 q20 -40 54 -40 q36 0 34 34 q30 6 18 36 q-40 6 -60 -6 q-28 -8 -46 -24 Z" fill="#fff7e6" stroke="#d9c89a"/>
+    </g>
+  </g>
+<g id="p-wing-pyorre" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-wing-pyorre-blade">
+      <ellipse cx="200" cy="150" rx="18" ry="52" fill="#46c4a8" stroke="#2e8a76"/>
+      <ellipse cx="200" cy="150" rx="52" ry="18" fill="#46c4a8" stroke="#2e8a76"/>
+    </g>
+    <circle cx="200" cy="150" r="14" fill="#c9922f" stroke="#8a5a2b"/>
+  </g>
+<g id="p-tail-piikki" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M276 288 q70 -8 102 -44 q-18 70 -86 86 Z" fill="#e8452f" stroke="#a82e1e"/>
+  </g>
+<g id="p-tail-pompo" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 300 q46 4 64 -8" fill="none" stroke="#c9922f" stroke-width="16"/>
+    <path d="M278 300 q46 4 64 -8" fill="none" stroke="#ffd264" stroke-width="9"/>
+    <circle cx="356" cy="288" r="26" fill="#ffd264" stroke="#c9922f"/>
+  </g>
+<g id="p-tail-sakara" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 302 l96 -16" fill="none" stroke="#c75a2a" stroke-width="16"/>
+    <polygon points="300,290 312,262 322,288" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="326,286 338,258 348,284" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="352,282 364,254 374,280" fill="#ff8a4c" stroke="#c75a2a"/>
+  </g>
+<g id="p-tail-kiemu" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 300 q48 -2 60 -34 q10 -34 -18 -30 q-22 4 -8 26" fill="none" stroke="#46c4a8" stroke-width="15"/>
+  </g>
+<g id="p-tail-viuhka" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 300 q40 -6 56 -2 q22 -40 10 -70 q-6 34 -34 44 q-10 -30 -30 -18 q14 18 2 34 Z" fill="#7cc0ff" stroke="#3f84c4"/>
+  </g>
+<g id="p-tail-topo" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M276 288 q46 -2 52 18 q-6 22 -42 20 Z" fill="#3aa64a" stroke="#2b7d39"/>
+  </g>
+<g id="p-tail-nuija" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 300 q40 0 56 -14" fill="none" stroke="#4a4150" stroke-width="15"/>
+    <circle cx="352" cy="276" r="28" fill="#7a6f86" stroke="#4a4150"/>
+    <polygon points="352,246 360,232 366,250" fill="#7a6f86" stroke="#4a4150"/>
+    <polygon points="378,268 392,262 380,278" fill="#7a6f86" stroke="#4a4150"/>
+  </g>
+<g id="p-tail-suti" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M278 300 q40 -2 54 -14" fill="none" stroke="#c77f1e" stroke-width="14"/>
+    <path d="M330 288 l26 -26 M338 292 l30 -14 M332 296 l30 2" fill="none" stroke="#ffb43d" stroke-width="10"/>
+  </g>
+<g id="p-leg-tassu" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="150" y="338" width="30" height="52" rx="14" fill="#8a5a2b" stroke="#5e3d1c"/>
+    <rect x="220" y="338" width="30" height="52" rx="14" fill="#8a5a2b" stroke="#5e3d1c"/>
+    <ellipse cx="165" cy="396" rx="26" ry="16" fill="#8a5a2b" stroke="#5e3d1c"/>
+    <ellipse cx="235" cy="396" rx="26" ry="16" fill="#8a5a2b" stroke="#5e3d1c"/>
+  </g>
+<g id="p-leg-toppo" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="146" y="352" width="40" height="46" rx="18" fill="#7a6f86" stroke="#4a4150"/>
+    <rect x="214" y="352" width="40" height="46" rx="18" fill="#7a6f86" stroke="#4a4150"/>
+  </g>
+<g id="p-leg-kavio" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="152" y="338" width="26" height="46" rx="10" fill="#5e3d1c" stroke="#3b2611"/>
+    <rect x="222" y="338" width="26" height="46" rx="10" fill="#5e3d1c" stroke="#3b2611"/>
+    <path d="M148 384 l34 0 l-4 16 l-26 0 Z" fill="#3b2611" stroke="#3b2611"/>
+    <path d="M218 384 l34 0 l-4 16 l-26 0 Z" fill="#3b2611" stroke="#3b2611"/>
+  </g>
+<g id="p-leg-kynsi" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="150" y="338" width="30" height="46" rx="12" fill="#2b7d39" stroke="#1e5a28"/>
+    <rect x="220" y="338" width="30" height="46" rx="12" fill="#2b7d39" stroke="#1e5a28"/>
+    <path d="M146 388 l10 10 M165 390 l0 12 M184 388 l-10 10" fill="none" stroke="#1e5a28" stroke-width="6"/>
+    <path d="M216 388 l10 10 M235 390 l0 12 M254 388 l-10 10" fill="none" stroke="#1e5a28" stroke-width="6"/>
+  </g>
+<g id="p-leg-jousi" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-leg-jousi-l">
+      <path d="M165 340 q-20 10 0 20 q20 10 0 20 q-20 10 0 20" fill="none" stroke="#2e8a76" stroke-width="7"/>
+      <ellipse cx="165" cy="396" rx="24" ry="12" fill="#46c4a8" stroke="#2e8a76"/>
+    </g>
+    <g id="p-leg-jousi-r">
+      <path d="M235 340 q-20 10 0 20 q20 10 0 20 q-20 10 0 20" fill="none" stroke="#2e8a76" stroke-width="7"/>
+      <ellipse cx="235" cy="396" rx="24" ry="12" fill="#46c4a8" stroke="#2e8a76"/>
+    </g>
+  </g>
+<g id="p-leg-pyora" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="158" y="338" width="14" height="30" rx="6" fill="#4a4150" stroke="#4a4150"/>
+    <rect x="228" y="338" width="14" height="30" rx="6" fill="#4a4150" stroke="#4a4150"/>
+    <g id="p-leg-pyora-l">
+      <circle cx="165" cy="384" r="28" fill="#7a6f86" stroke="#4a4150"/>
+      <circle cx="165" cy="384" r="9" fill="#c9922f" stroke="#8a5a2b"/>
+    </g>
+    <g id="p-leg-pyora-r">
+      <circle cx="235" cy="384" r="28" fill="#7a6f86" stroke="#4a4150"/>
+      <circle cx="235" cy="384" r="9" fill="#c9922f" stroke="#8a5a2b"/>
+    </g>
+  </g>
+<g id="p-horn-none"></g>
+<g id="p-horn-sarvi" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M170 86 q-26 -24 -22 -58 q18 10 24 30 q6 18 10 30 Z" fill="#fff7e6" stroke="#d9c89a"/>
+    <path d="M230 86 q26 -24 22 -58 q-18 10 -24 30 q-6 18 -10 30 Z" fill="#fff7e6" stroke="#d9c89a"/>
+  </g>
+<g id="p-horn-kruunu" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <polygon points="150,78 162,34 176,78" fill="#ffd264" stroke="#c9922f"/>
+    <polygon points="176,78 188,24 200,78" fill="#ffd264" stroke="#c9922f"/>
+    <polygon points="200,78 212,24 224,78" fill="#ffd264" stroke="#c9922f"/>
+    <polygon points="224,78 236,34 250,78" fill="#ffd264" stroke="#c9922f"/>
+  </g>
+<g id="p-horn-tunto" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-horn-tunto-l">
+      <path d="M172 82 q-18 -30 -28 -46" fill="none" stroke="#2e8a76" stroke-width="6"/>
+      <circle cx="140" cy="30" r="12" fill="#46c4a8" stroke="#2e8a76"/>
+    </g>
+    <g id="p-horn-tunto-r">
+      <path d="M228 82 q18 -30 28 -46" fill="none" stroke="#2e8a76" stroke-width="6"/>
+      <circle cx="260" cy="30" r="12" fill="#46c4a8" stroke="#2e8a76"/>
+    </g>
+  </g>
+<g id="p-horn-torvi" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M182 80 q18 -58 18 -66 q0 8 18 66 Z" fill="#ffb43d" stroke="#c77f1e"/>
+    <path d="M190 58 q10 -4 20 0 M188 40 q12 -4 24 0" fill="none" stroke="#c77f1e" stroke-width="4"/>
+  </g>
+<g id="p-horn-kohmy" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M150 80 a18 18 0 0 1 36 0 Z" fill="#7a6f86" stroke="#4a4150"/>
+    <path d="M182 74 a20 20 0 0 1 40 0 Z" fill="#7a6f86" stroke="#4a4150"/>
+    <path d="M214 80 a18 18 0 0 1 36 0 Z" fill="#7a6f86" stroke="#4a4150"/>
+  </g>
+<g id="p-horn-harja" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M166 82 l10 -34 l12 30 l12 -40 l12 40 l12 -30 l10 34 Z" fill="#ff8a4c" stroke="#c75a2a"/>
+  </g>
+<g id="p-body-potko" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="200" cy="264" rx="86" ry="92" fill="#46c4a8" stroke="#2e8a76"/>
+    <ellipse cx="200" cy="284" rx="50" ry="58" fill="#fff7e6" opacity="0.18"/>
+  </g>
+<g id="p-body-pallo" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="200" cy="268" r="90" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="178" cy="246" r="28" fill="#fff7e6" opacity="0.20"/>
+  </g>
+<g id="p-body-nukka" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="140" cy="236" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="140" cy="300" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="260" cy="236" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="260" cy="300" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="168" cy="198" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="232" cy="198" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="168" cy="334" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="232" cy="334" r="18" fill="#3aa64a" stroke="#2b7d39"/>
+    <circle cx="200" cy="266" r="78" fill="#3aa64a" stroke="#2b7d39"/>
+  </g>
+<g id="p-body-muna" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="200" cy="262" rx="72" ry="96" fill="#fff7e6" stroke="#d9c89a"/>
+    <ellipse cx="182" cy="236" rx="22" ry="34" fill="#ffffff" opacity="0.5"/>
+  </g>
+<g id="p-body-okki" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <polygon points="200,170 214,206 186,206" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="118,228 154,214 150,250" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="282,228 246,214 250,250" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="118,308 154,322 150,286" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="282,308 246,322 250,286" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="200,360 214,324 186,324" fill="#ff8a4c" stroke="#c75a2a"/>
+    <circle cx="200" cy="266" r="80" fill="#ff8a4c" stroke="#c75a2a"/>
+  </g>
+<g id="p-body-kuori" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="200" cy="264" rx="86" ry="90" fill="#7a6f86" stroke="#4a4150"/>
+    <path d="M118 240 q82 -28 164 0" fill="none" stroke="#4a4150" stroke-width="5"/>
+    <path d="M120 284 q80 -24 160 0" fill="none" stroke="#4a4150" stroke-width="5"/>
+    <path d="M128 324 q72 -20 144 0" fill="none" stroke="#4a4150" stroke-width="5"/>
+  </g>
+<g id="p-body-mohko" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M200 174 q70 -6 84 60 q14 70 -24 104 q-60 34 -120 0 q-38 -34 -24 -104 q14 -66 84 -60 Z" fill="#7cc0ff" stroke="#3f84c4"/>
+    <ellipse cx="178" cy="238" rx="24" ry="30" fill="#ffffff" opacity="0.22"/>
+  </g>
+<g id="p-body-tolkki" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <rect x="120" y="180" width="160" height="168" rx="42" fill="#ffb43d" stroke="#c77f1e"/>
+    <rect x="124" y="226" width="152" height="24" fill="#fff7e6" opacity="0.5"/>
+    <rect x="124" y="282" width="152" height="24" fill="#fff7e6" opacity="0.5"/>
+  </g>
+<g id="p-pat-none"></g>
+<g id="p-pat-pilkku">
+    <circle cx="200" cy="238" r="9" fill="#2a2440" opacity="0.55"/>
+    <circle cx="168" cy="262" r="9" fill="#2a2440" opacity="0.55"/>
+    <circle cx="232" cy="262" r="9" fill="#2a2440" opacity="0.55"/>
+    <circle cx="186" cy="294" r="9" fill="#2a2440" opacity="0.55"/>
+    <circle cx="214" cy="294" r="9" fill="#2a2440" opacity="0.55"/>
+    <circle cx="200" cy="322" r="9" fill="#2a2440" opacity="0.55"/>
+  </g>
+<g id="p-pat-raita" stroke-linecap="round">
+    <path d="M150 244 q50 -14 100 0" fill="none" stroke="#2a2440" stroke-width="9" opacity="0.5"/>
+    <path d="M144 276 q56 -14 112 0" fill="none" stroke="#2a2440" stroke-width="9" opacity="0.5"/>
+    <path d="M150 308 q50 -14 100 0" fill="none" stroke="#2a2440" stroke-width="9" opacity="0.5"/>
+  </g>
+<g id="p-pat-tapla" stroke-linejoin="round" stroke-width="3">
+    <circle cx="176" cy="244" r="20" fill="#fff7e6" stroke="#d9c89a"/>
+    <circle cx="226" cy="286" r="24" fill="#fff7e6" stroke="#d9c89a"/>
+    <circle cx="170" cy="306" r="16" fill="#fff7e6" stroke="#d9c89a"/>
+  </g>
+<g id="p-pat-tahti" stroke-linejoin="round" stroke-width="3">
+    <path d="M200 226 l6 16 l17 1 l-13 11 l5 17 l-15 -10 l-15 10 l5 -17 l-13 -11 l17 -1 Z" fill="#ffd264" stroke="#c9922f"/>
+    <path d="M170 288 l5 13 l14 1 l-11 9 l4 14 l-12 -8 l-12 8 l4 -14 l-11 -9 l14 -1 Z" fill="#ffd264" stroke="#c9922f"/>
+    <path d="M232 296 l5 13 l14 1 l-11 9 l4 14 l-12 -8 l-12 8 l4 -14 l-11 -9 l14 -1 Z" fill="#ffd264" stroke="#c9922f"/>
+  </g>
+<g id="p-pat-ruutu">
+    <rect x="176" y="238" width="20" height="20" fill="#2a2440" opacity="0.5"/>
+    <rect x="204" y="238" width="20" height="20" fill="#2a2440" opacity="0.28"/>
+    <rect x="162" y="266" width="20" height="20" fill="#2a2440" opacity="0.28"/>
+    <rect x="190" y="266" width="20" height="20" fill="#2a2440" opacity="0.5"/>
+    <rect x="218" y="266" width="20" height="20" fill="#2a2440" opacity="0.28"/>
+    <rect x="176" y="294" width="20" height="20" fill="#2a2440" opacity="0.28"/>
+    <rect x="204" y="294" width="20" height="20" fill="#2a2440" opacity="0.5"/>
+  </g>
+<g id="p-pat-sydan" stroke-linejoin="round" stroke-width="3">
+    <path d="M200 244 q-10 -14 -22 -4 q-10 10 22 30 q32 -20 22 -30 q-12 -10 -22 4 Z" fill="#e8452f" stroke="#a82e1e"/>
+    <path d="M178 300 q-7 -10 -16 -3 q-7 7 16 22 q23 -15 16 -22 q-9 -7 -16 3 Z" fill="#e8452f" stroke="#a82e1e"/>
+    <path d="M230 300 q-7 -10 -16 -3 q-7 7 16 22 q23 -15 16 -22 q-9 -7 -16 3 Z" fill="#e8452f" stroke="#a82e1e"/>
+  </g>
+<g id="p-head-liekki" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M168 66 l-10 -30 l26 20 Z" fill="#ff8a4c" stroke="#c75a2a"/>
+    <path d="M232 66 l10 -30 l-26 20 Z" fill="#ff8a4c" stroke="#c75a2a"/>
+    <ellipse cx="200" cy="114" rx="66" ry="60" fill="#ff8a4c" stroke="#c75a2a"/>
+    <ellipse cx="200" cy="142" rx="38" ry="24" fill="#fff7e6" stroke="#c75a2a"/>
+    <circle cx="188" cy="142" r="4" fill="#2a2440"/>
+    <circle cx="212" cy="142" r="4" fill="#2a2440"/>
+    <circle cx="178" cy="100" r="15" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="222" cy="100" r="15" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="180" cy="102" r="7" fill="#2a2440"/>
+    <circle cx="220" cy="102" r="7" fill="#2a2440"/>
+  </g>
+<g id="p-head-narsku" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="188" cy="114" rx="56" ry="58" fill="#3aa64a" stroke="#2b7d39"/>
+    <path d="M226 110 q70 -4 76 26 q-30 24 -76 14 Z" fill="#3aa64a" stroke="#2b7d39"/>
+    <polygon points="252,142 260,158 268,142" fill="#ffffff" stroke="#2b7d39" stroke-width="2"/>
+    <polygon points="276,140 284,154 292,140" fill="#ffffff" stroke="#2b7d39" stroke-width="2"/>
+    <circle cx="176" cy="92" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="214" cy="90" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="178" cy="94" r="7" fill="#2a2440"/>
+    <circle cx="216" cy="92" r="7" fill="#2a2440"/>
+  </g>
+<g id="p-head-tuijo" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="200" cy="112" r="62" fill="#46c4a8" stroke="#2e8a76"/>
+    <circle cx="200" cy="104" r="30" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="200" cy="108" r="15" fill="#2a2440"/>
+    <path d="M172 146 q28 20 56 0" fill="none" stroke="#2a2440" stroke-width="5"/>
+  </g>
+<g id="p-head-nokka" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="194" cy="114" r="58" fill="#ffd264" stroke="#c9922f"/>
+    <polygon points="244,96 316,110 244,120" fill="#ff8a4c" stroke="#c75a2a"/>
+    <polygon points="244,120 300,126 244,138" fill="#ffb43d" stroke="#c77f1e"/>
+    <circle cx="178" cy="96" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="214" cy="96" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="180" cy="98" r="7" fill="#2a2440"/>
+    <circle cx="216" cy="98" r="7" fill="#2a2440"/>
+  </g>
+<g id="p-head-kurno" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="200" cy="126" rx="72" ry="48" fill="#2b7d39" stroke="#1e5a28"/>
+    <circle cx="170" cy="82" r="22" fill="#2b7d39" stroke="#1e5a28"/>
+    <circle cx="230" cy="82" r="22" fill="#2b7d39" stroke="#1e5a28"/>
+    <circle cx="170" cy="80" r="12" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="230" cy="80" r="12" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="172" cy="82" r="6" fill="#2a2440"/>
+    <circle cx="228" cy="82" r="6" fill="#2a2440"/>
+    <path d="M150 132 q50 34 100 0" fill="none" stroke="#1e5a28" stroke-width="6"/>
+  </g>
+<g id="p-head-moly" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <circle cx="164" cy="80" r="16" fill="#7cc0ff" stroke="#3f84c4"/>
+    <circle cx="200" cy="66" r="16" fill="#7cc0ff" stroke="#3f84c4"/>
+    <circle cx="236" cy="80" r="16" fill="#7cc0ff" stroke="#3f84c4"/>
+    <circle cx="200" cy="112" r="60" fill="#7cc0ff" stroke="#3f84c4"/>
+    <ellipse cx="200" cy="142" rx="34" ry="16" fill="#e8452f" stroke="#a82e1e"/>
+    <circle cx="178" cy="98" r="16" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="222" cy="98" r="16" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="180" cy="100" r="8" fill="#2a2440"/>
+    <circle cx="220" cy="100" r="8" fill="#2a2440"/>
+  </g>
+<g id="p-head-piip" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <g id="p-head-piip-antenna">
+      <line x1="200" y1="66" x2="200" y2="36" stroke="#4a4150" stroke-width="5"/>
+      <circle cx="200" cy="30" r="9" fill="#ffd264" stroke="#c9922f"/>
+    </g>
+    <rect x="146" y="64" width="108" height="108" rx="18" fill="#7a6f86" stroke="#4a4150"/>
+    <circle cx="176" cy="104" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="224" cy="104" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="176" cy="104" r="7" fill="#2a2440"/>
+    <circle cx="224" cy="104" r="7" fill="#2a2440"/>
+    <rect x="172" y="134" width="56" height="16" rx="6" fill="#2a2440"/>
+    <circle cx="156" cy="148" r="5" fill="#ffd264"/>
+    <circle cx="244" cy="148" r="5" fill="#ffd264"/>
+  </g>
+<g id="p-head-napse" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M150 74 l-6 -32 l30 20 Z" fill="#ffb43d" stroke="#c77f1e"/>
+    <path d="M250 74 l6 -32 l-30 20 Z" fill="#ffb43d" stroke="#c77f1e"/>
+    <circle cx="200" cy="114" r="60" fill="#ffb43d" stroke="#c77f1e"/>
+    <path d="M156 136 q44 36 88 0" fill="none" stroke="#c77f1e" stroke-width="6"/>
+    <polygon points="172,138 180,158 188,138" fill="#ffffff" stroke="#c77f1e" stroke-width="2"/>
+    <polygon points="212,138 220,158 228,138" fill="#ffffff" stroke="#c77f1e" stroke-width="2"/>
+    <circle cx="178" cy="100" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="222" cy="100" r="14" fill="#ffffff" stroke="#2a2440"/>
+    <circle cx="180" cy="102" r="7" fill="#2a2440"/>
+    <circle cx="220" cy="102" r="7" fill="#2a2440"/>
+  </g>
+<g id="p-hat-none"></g>
+<g id="p-hat-silinteri" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <ellipse cx="200" cy="64" rx="54" ry="12" fill="#2a2440" stroke="#16122a"/>
+    <rect x="168" y="14" width="64" height="52" rx="6" fill="#2a2440" stroke="#16122a"/>
+    <rect x="168" y="48" width="64" height="12" fill="#e8452f"/>
+  </g>
+<g id="p-hat-lippis" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M152 60 q48 -52 96 0 Z" fill="#e8452f" stroke="#a82e1e"/>
+    <path d="M196 60 q44 2 60 14 q-4 -10 -18 -14 Z" fill="#e8452f" stroke="#a82e1e"/>
+    <circle cx="200" cy="18" r="6" fill="#ffd264"/>
+  </g>
+<g id="p-hat-kruunu" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M156 62 l0 -34 l20 16 l24 -28 l24 28 l20 -16 l0 34 Z" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="200" cy="40" r="5" fill="#e8452f"/>
+    <circle cx="170" cy="48" r="4" fill="#46c4a8"/>
+    <circle cx="230" cy="48" r="4" fill="#46c4a8"/>
+  </g>
+<g id="p-hat-juhla" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M200 6 l34 56 l-68 0 Z" fill="#46c4a8" stroke="#2e8a76"/>
+    <circle cx="200" cy="6" r="8" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="188" cy="40" r="4" fill="#fff7e6"/>
+    <circle cx="210" cy="30" r="4" fill="#fff7e6"/>
+  </g>
+<g id="p-hat-kypara" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M150 64 q0 -58 50 -58 q50 0 50 58 Z" fill="#7cc0ff" stroke="#3f84c4"/>
+    <rect x="148" y="58" width="104" height="12" rx="6" fill="#3f84c4" stroke="#3f84c4"/>
+    <rect x="194" y="10" width="12" height="40" rx="5" fill="#fff7e6"/>
+  </g>
+<g id="p-hat-kukka" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+    <path d="M200 60 l0 -22" fill="none" stroke="#2b7d39" stroke-width="5"/>
+    <circle cx="178" cy="34" r="12" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="222" cy="34" r="12" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="200" cy="18" r="12" fill="#ffd264" stroke="#c9922f"/>
+    <circle cx="200" cy="34" r="9" fill="#ffb43d" stroke="#c77f1e"/>
+    <g id="p-hat-kukka-bee">
+      <ellipse cx="238" cy="14" rx="9" ry="6" fill="#ffd264" stroke="#2a2440" stroke-width="2"/>
+      <path d="M236 10 l0 8 M240 10 l0 8" stroke="#2a2440" stroke-width="2"/>
+      <ellipse cx="236" cy="9" rx="5" ry="3" fill="#cfe8ff" stroke="#8fb8db" stroke-width="1"/>
+    </g>
+  </g>
+  </svg>
+</div>
+
+<script src="../content/logic.js"></script>
+<script src="../engine/core.js"></script>
+<script src="../engine/anim.js"></script>
+<script src="../engine/audio.js"></script>
+<script src="../engine/celebrate.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = Seik.core, A = Seik.anim, AU = Seik.audio;
+  var G = Seik.logic.juoksu, HP = Seik.logic.hirviopaja, REC = Seik.logic.avaruuslento, U = Seik.logic.util;
+
+  function $(id) { return C.$(id); }
+  function setText(el, t) { if (!el) return; if (el.firstChild) el.firstChild.nodeValue = t; else el.appendChild(document.createTextNode(t)); }
+  function stripIds(n) { if (n.removeAttribute) n.removeAttribute("id"); var ch = n.childNodes, i; for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) stripIds(ch[i]); } }
+  function clone(id) { var s = $(id); if (!s) return null; var c = s.cloneNode(true); stripIds(c); return c; }
+  function remove(n) { try { n.parentNode.removeChild(n); } catch (e) {} }
+  var POOLED = ["tap", "boing", "pop", "pling", "toks", "chomp", "fire", "hups", "success"];
+  function snd(n) { AU.play(n); }
+
+  var GROUND_Y = 486, RUNNER_X = 215, SCALE = 0.30;
+  var state = "start";            /* start | play | dying | over */
+  var dist = 0, lives = G.MAX_LIVES, speed = 0.26;
+  var jumpY = 0, vy = 0, grounded = true, flipped = false, flipAng = 0, runT = 0;
+  var fireT = 0, invuln = 0, spawnT = 0, loopJob = null, paused = false, parts = null;
+  var obstacles = [], foods = [], bobT = 0;
+
+  /* ---------- build the monster from the child's saved one (else random) ---------- */
+  function assembleMonster() {
+    var inner = $("runnerInner");
+    while (inner.firstChild) { inner.removeChild(inner.firstChild); }
+    var saved = C.store.get("hirvio_gallery", []);
+    var sel = (saved && saved.length) ? saved[saved.length - 1].sel : HP.randomSel();
+    /* make sure every slot has a value */
+    var k; for (k in HP.defaults) { if (HP.defaults.hasOwnProperty(k) && !sel[k]) { sel[k] = HP.defaults[k]; } }
+    var i, z, id, src, c;
+    for (i = 0; i < HP.zOrder.length; i++) {
+      z = HP.zOrder[i];
+      id = (z === "base-shadow") ? "base-shadow" : sel[z];
+      src = $("p-" + id); if (!src) { continue; }
+      c = src.cloneNode(true); stripIds(c); inner.appendChild(c);
+    }
+    /* feet of the 400x440 art sit near y=396, centred on x=200 -> place feet at (0,0) */
+    inner.setAttribute("transform", "scale(" + SCALE + ") translate(-200,-396)");
+  }
+
+  /* ---------- background: sky, parallax hills, scrolling ground ---------- */
+  var bgc, bgx, hillX = 0, groundX = 0;
+  function initBg() { bgc = $("bg"); bgx = bgc.getContext("2d"); drawBg(0); }
+  function drawBg(dt) {
+    var sp = (state === "play" ? speed : 0.05);
+    bgx.fillStyle = "#8fd3ff"; bgx.fillRect(0, 0, 1024, 600);
+    bgx.fillStyle = "#bfe8ff"; bgx.beginPath(); bgx.arc(860, 120, 56, 0, 6.2832); bgx.fill();   /* sun glow */
+    bgx.fillStyle = "#ffe9a8"; bgx.beginPath(); bgx.arc(860, 120, 42, 0, 6.2832); bgx.fill();
+    /* hills (parallax, slow) */
+    hillX -= dt * sp * 0.25; if (hillX <= -400) { hillX += 400; }
+    bgx.fillStyle = "#7ec97a"; var hx;
+    for (hx = hillX - 400; hx < 1024; hx += 400) {
+      bgx.beginPath(); bgx.moveTo(hx, 500); bgx.quadraticCurveTo(hx + 100, 380, hx + 200, 500); bgx.quadraticCurveTo(hx + 300, 390, hx + 400, 500); bgx.fill();
+    }
+    /* ground */
+    bgx.fillStyle = "#5a8f45"; bgx.fillRect(0, 500, 1024, 100);
+    bgx.fillStyle = "#4a7a38"; bgx.fillRect(0, 500, 1024, 10);
+    groundX -= dt * sp; if (groundX <= -48) { groundX += 48; }
+    bgx.fillStyle = "#6fa857"; var gx;
+    for (gx = groundX; gx < 1024; gx += 48) { bgx.fillRect(gx, 520, 22, 8); }
+  }
+
+  /* ---------- HUD ---------- */
+  function drawHearts() {
+    var g = $("hearts"); while (g.firstChild) { g.removeChild(g.firstChild); }
+    var i; for (i = 0; i < G.MAX_LIVES; i++) {
+      var h = clone("art-heart");
+      var w = C.svg("g", { transform: "translate(" + (900 + i * 42) + ",40) scale(0.62)", opacity: i < lives ? 1 : 0.22 });
+      w.appendChild(h); g.appendChild(w);
+    }
+  }
+  function drawHud() { setText($("distText"), Math.floor(dist / 10) + " m"); }
+
+  /* ---------- runner placement ---------- */
+  function placeRunner() {
+    $("runner").setAttribute("transform", "translate(" + RUNNER_X + "," + (GROUND_Y - jumpY + Math.sin(bobT) * (grounded ? 3 : 0)) + ")");
+    $("runnerSpin").setAttribute("transform", "rotate(" + flipAng + ",0,-50)");
+  }
+
+  function jump() {
+    if (state !== "play") { return; }
+    if (grounded) { vy = -0.92; grounded = false; flipped = false; snd("boing"); }
+    else if (!flipped) { flipped = true; flipAng = 0.0001; snd("tap"); }   /* a mid-air voltti */
+  }
+
+  /* ---------- spawning ---------- */
+  function spawnObstacle() {
+    var o = G.pickObstacle(), g = C.svg("g", {}), body = clone("art-" + o.id);
+    g.appendChild(body); $("obstacles").appendChild(g);
+    obstacles.push({ x: 1080, id: o.id, w: o.w, h: o.h, el: g, dead: false });
+  }
+  function spawnFood() {
+    var kind = U.pick(G.foods), g = C.svg("g", {}), body = clone("art-" + kind);
+    g.appendChild(body); $("foods").appendChild(g);
+    foods.push({ x: 1080, y: GROUND_Y - 120 - Math.random() * 40, kind: kind, el: g });
+  }
+
+  /* ---------- fx ---------- */
+  function burst(x, y, cols) {
+    var i; for (i = 0; i < 10; i++) { parts.emit(x, y, 1, { color: U.pick(cols), shape: "circle", size: 5 + Math.random() * 6, life: 500, gravity: 0.06 }); }
+  }
+  function floatText(x, y, t, col) {
+    var tx = C.svg("text", { x: x, y: y, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 26, "font-weight": "800", fill: col, stroke: "#2a2440", "stroke-width": 1.5 });
+    tx.appendChild(document.createTextNode(t)); $("fx").appendChild(tx);
+    A.tween({ duration: 700, from: 0, to: 1, ease: "outCubic", onUpdate: function (k) { tx.setAttribute("y", "" + (y - 44 * k)); tx.setAttribute("opacity", "" + (1 - k * k)); }, onDone: function () { remove(tx); } });
+  }
+
+  /* ---------- hit / eat ---------- */
+  function monsterBox() { var top = GROUND_Y - jumpY - 108; return { l: RUNNER_X - 28, r: RUNNER_X + 30, t: top, b: GROUND_Y - jumpY - 6 }; }
+  function overlap(a, bl, br, bt, bb) { return a.r > bl && a.l < br && a.b > bt && a.t < bb; }
+
+  function crash() {
+    state = "dying"; lives--; drawHearts(); snd("hups");
+    setText($("banner"), U.pick(["HUPS!", "AUTS!", "HUPSIS!"])); $("banner").setAttribute("opacity", "1");
+    var y0 = jumpY;
+    A.tween({ duration: 340, from: 0, to: 1, ease: "outCubic",
+      onUpdate: function (k) { jumpY = y0 + 70 * Math.sin(Math.PI * k); flipAng = -40 * k; placeRunner(); },
+      onDone: function () {
+        $("banner").setAttribute("opacity", "0"); jumpY = 0; flipAng = 0; vy = 0; grounded = true;
+        if (lives > 0) { invuln = 1500; state = "play"; startLoop(); } else { gameOver(); }
+      } });
+  }
+
+  /* ---------- loop ---------- */
+  function startLoop() { if (!loopJob) { loopJob = A.add(step); } }
+  function step(dt) { var keep = tick(dt) !== false && state === "play" && !paused; if (!keep) { loopJob = null; } return keep; }
+  function tick(dt) {
+    if (state !== "play" || paused) { return false; }
+    var i, o, f;
+    drawBg(dt);
+    speed = G.speedFor(dist);
+    dist += speed * dt * 0.6;
+    drawHud();
+    bobT += dt / 90; runT += dt;
+
+    /* jump physics */
+    if (!grounded) {
+      vy += 0.0032 * dt; jumpY -= vy * dt;
+      if (flipped) { flipAng += dt * 0.9; if (flipAng >= 360) { flipAng = 360; } }
+      if (jumpY <= 0) { jumpY = 0; vy = 0; grounded = true; flipAng = 0; flipped = false; }
+    }
+    if (fireT > 0) { fireT -= dt; $("fire").setAttribute("opacity", "" + (0.7 + 0.3 * Math.sin(runT / 70))); if (fireT <= 0) { $("fire").setAttribute("opacity", "0"); } }
+    if (invuln > 0) { invuln -= dt; $("runner").setAttribute("opacity", Math.floor(runT / 90) % 2 ? "0.4" : "1"); } else { $("runner").setAttribute("opacity", "1"); }
+    placeRunner();
+
+    /* spawn */
+    spawnT -= dt;
+    if (spawnT <= 0) {
+      if (Math.random() < G.foodChance()) { spawnFood(); } else { spawnObstacle(); }
+      spawnT = G.spawnGapFor(dist) * (0.85 + Math.random() * 0.3);
+    }
+
+    var mb = monsterBox();
+    /* obstacles */
+    for (i = obstacles.length - 1; i >= 0; i--) {
+      o = obstacles[i]; o.x -= speed * dt; o.el.setAttribute("transform", "translate(" + o.x + "," + (GROUND_Y - o.h / 2) + ")");
+      if (!o.dead && overlap(mb, o.x - o.w / 2, o.x + o.w / 2, GROUND_Y - o.h, GROUND_Y)) {
+        if (fireT > 0) { o.dead = true; snd("fire"); burst(o.x, GROUND_Y - o.h / 2, ["#ff8a4c", "#ffd264", "#e8452f"]); floatText(o.x, GROUND_Y - o.h - 10, "POKS!", "#ffd264"); remove(o.el); obstacles.splice(i, 1); continue; }
+        else if (invuln <= 0) { crash(); return false; }
+      }
+      if (o.x < -80) { remove(o.el); obstacles.splice(i, 1); }
+    }
+    /* foods */
+    for (i = foods.length - 1; i >= 0; i--) {
+      f = foods[i]; f.x -= speed * dt; f.el.setAttribute("transform", "translate(" + f.x + "," + (f.y + Math.sin((f.x + runT) / 60) * 5) + ")");
+      if (overlap(mb, f.x - 22, f.x + 22, f.y - 22, f.y + 22)) {
+        fireT = G.FIRE_MS; snd("chomp"); snd("pling"); burst(f.x, f.y, ["#ffd264", "#7dffb0", "#ff8a4c"]); floatText(f.x, f.y - 20, "NAM! TULTA!", "#ff8a4c");
+        remove(f.el); foods.splice(i, 1); continue;
+      }
+      if (f.x < -60) { remove(f.el); foods.splice(i, 1); }
+    }
+    return true;
+  }
+
+  /* ---------- records (reuse avaruuslento day helpers) ---------- */
+  var DKEY = "juoksu_days";
+  function today() { return REC.dayKey(new Date()); }
+  function days() { return C.store.get(DKEY, {}); }
+  function noteDist(m) { C.store.set(DKEY, REC.record(days(), today(), m)); }
+
+  function gameOver() {
+    state = "over";
+    var m = Math.floor(dist / 10); noteDist(m);
+    var s = REC.summary(days(), today());
+    setText($("overTitle"), U.pick(["Hieno juoksu!", "Hyvä hirviö!", "Upea juoksu!"]));
+    $("overDist").innerHTML = "P&auml;&auml;sit " + m + " metri&auml;!";
+    var c = "";
+    if (s.prevKey && s.today > s.prev) { c = '<span class="good">Eilen ' + s.prev + ' m &rarr; t&auml;n&auml;&auml;n ' + s.today + ' m. PARANSIT!</span>'; }
+    else if (m >= s.best && s.best > 0) { c = '<span class="good">Enn&auml;tys! ' + m + ' m!</span>'; }
+    else { c = "Paras t&auml;n&auml;&auml;n: " + s.today + " m"; }
+    $("overCompare").innerHTML = c;
+    $("overPanel").style.display = "block";
+    if (m >= s.best && s.best > 0) { setTimeout(function () { Seik.celebrate("Ennätys!"); }, 300); }
+  }
+
+  function newGame() {
+    var i;
+    for (i = 0; i < obstacles.length; i++) { remove(obstacles[i].el); }
+    for (i = 0; i < foods.length; i++) { remove(foods[i].el); }
+    obstacles = []; foods = [];
+    dist = 0; lives = G.MAX_LIVES; speed = 0.26; jumpY = 0; vy = 0; grounded = true; flipped = false; flipAng = 0; fireT = 0; invuln = 0; spawnT = 1500;
+    $("fire").setAttribute("opacity", "0"); $("runner").setAttribute("opacity", "1");
+    drawHearts(); drawHud(); placeRunner();
+    $("startPanel").style.display = "none"; $("overPanel").style.display = "none";
+    state = "play"; snd("pling"); startLoop();
+  }
+
+  function startBest() {
+    var s = REC.summary(days(), today());
+    $("startBest").innerHTML = s.best ? (" Enn&auml;tys: " + s.best + " m") : "";
+  }
+
+  function onVis() { var hidden = document.hidden || document.webkitHidden; paused = !!hidden; if (!paused && state === "play") { startLoop(); } }
+
+  C.ready(function () {
+    C.initStage();
+    AU.setBase("../assets/audio/");
+    AU.setSounds(POOLED);
+    C.addBackButton(); C.addMuteButton();
+    parts = A.Particles({ w: 1024, h: 600, parent: $("stage"), zIndex: 5 });
+    assembleMonster(); drawHearts(); drawHud(); placeRunner(); initBg(); startBest();
+    C.tap($("startGo"), newGame);
+    C.tap($("overGo"), newGame);
+    C.tap($("game"), jump);
+    document.addEventListener("keydown", function (e) {
+      var k = e.keyCode;
+      if (k === 32 || k === 38 || k === 87) { e.preventDefault(); if (state === "play") { jump(); } else { newGame(); } }
+    }, false);
+    document.addEventListener("visibilitychange", onVis, false);
+    document.addEventListener("webkitvisibilitychange", onVis, false);
+  });
+})();
+</script>
+</body>
+</html>

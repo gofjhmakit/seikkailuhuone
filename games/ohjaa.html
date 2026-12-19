@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ohjaa hirviö</title>
+<link rel="stylesheet" href="../seikkailu.css">
+<link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+</head>
+<body>
+<div id="stage">
+  <svg id="game" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="0" y="0" width="1024" height="600" fill="#2b2140"/>
+    <text x="300" y="42" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffd264">Ohjaa hirviö marjalle</text>
+
+    <g id="board"></g>
+    <g id="actor"></g>
+
+    <text x="634" y="112" font-family="Comic Sans MS, sans-serif" font-size="20" font-weight="800" fill="#cfe8ff">Ohjelma:</text>
+    <rect x="632" y="120" width="372" height="86" rx="12" fill="#1a1430" stroke="#4a4150" stroke-width="3"/>
+    <g id="program"></g>
+
+    <g id="pad"></g>
+    <g id="controls"></g>
+
+    <text id="banner" x="300" y="300" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="52" font-weight="800" fill="#7dffb0" stroke="#2a2440" stroke-width="3" opacity="0">Hienoa!</text>
+  </svg>
+
+  <!-- art: a rock + a berry, centred on (0,0) -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <g id="art-rock">
+      <path d="M-26 10 Q-32 -14 -8 -18 Q10 -26 24 -10 Q32 6 20 20 Q0 30 -18 24 Q-26 18 -26 10 Z" fill="#7a6f86" stroke="#4a4150" stroke-width="4"/>
+      <path d="M-14 -4 Q0 -10 12 -2" fill="none" stroke="#4a4150" stroke-width="3"/>
+    </g>
+    <g id="art-berry">
+      <circle cx="0" cy="4" r="18" fill="#e8452f" stroke="#a82e1e" stroke-width="3"/>
+      <circle cx="-6" cy="-1" r="4" fill="#ff9b8a"/>
+      <path d="M0 -14 Q6 -22 14 -22" fill="none" stroke="#2b7d39" stroke-width="4"/>
+      <path d="M0 -14 L-6 -24 M0 -14 L2 -26" stroke="#2b7d39" stroke-width="4"/>
+    </g>
+  </svg>
+</div>
+
+<script src="../content/logic.js"></script>
+<script src="../engine/core.js"></script>
+<script src="../engine/anim.js"></script>
+<script src="../engine/audio.js"></script>
+<script src="../engine/celebrate.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = Seik.core, A = Seik.anim, AU = Seik.audio;
+  var G = Seik.logic.ohjaa, U = Seik.logic.util;
+
+  function $(id) { return C.$(id); }
+  function setText(el, t) { if (!el) return; if (el.firstChild) el.firstChild.nodeValue = t; else el.appendChild(document.createTextNode(t)); }
+  function stripIds(n) { if (n.removeAttribute) n.removeAttribute("id"); var ch = n.childNodes, i; for (i = 0; i < ch.length; i++) { if (ch[i].nodeType === 1) stripIds(ch[i]); } }
+  function clone(id) { var s = $(id); if (!s) return null; var c = s.cloneNode(true); stripIds(c); return c; }
+
+  var AREA = { x: 20, y: 74, w: 596, h: 500 };
+  var ARROW = { up: "↑", down: "↓", left: "←", right: "→" };
+  var levelId = C.store.get("ohjaa_level", "helppo");
+  var maze = null, cell = 80, ox = 0, oy = 0;
+  var program = [], running = false, won = false;
+
+  function cx(c) { return ox + c * cell + cell / 2; }
+  function cy(r) { return oy + r * cell + cell / 2; }
+
+  function makeBtn(x, y, w, h, label, fill, stroke, textFill, on) {
+    var g = C.svg("g", { "class": "hot" });
+    g.appendChild(C.svg("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 14, fill: fill, stroke: stroke, "stroke-width": 4 }));
+    var t = C.svg("text", { x: x, y: y + 8, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 23, "font-weight": "800", fill: textFill });
+    t.appendChild(document.createTextNode(label)); g.appendChild(t);
+    C.tap(g, on); return g;
+  }
+  function arrowBtn(x, y, dir) {
+    var g = C.svg("g", { "class": "hot" });
+    g.appendChild(C.svg("circle", { cx: x, cy: y, r: 36, fill: "#7cc0ff", stroke: "#3f84c4", "stroke-width": 4 }));
+    var t = C.svg("text", { x: x, y: y + 13, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 40, "font-weight": "800", fill: "#1a3a5a" });
+    t.appendChild(document.createTextNode(ARROW[dir])); g.appendChild(t);
+    C.tap(g, function () { addCmd(dir); }); return g;
+  }
+
+  function buildPad() {
+    var p = $("pad"); while (p.firstChild) { p.removeChild(p.firstChild); }
+    p.appendChild(arrowBtn(818, 258, "up"));
+    p.appendChild(arrowBtn(818, 338, "down"));
+    p.appendChild(arrowBtn(738, 298, "left"));
+    p.appendChild(arrowBtn(898, 298, "right"));
+  }
+  function buildControls() {
+    var c = $("controls"); while (c.firstChild) { c.removeChild(c.firstChild); }
+    c.appendChild(makeBtn(738, 418, 136, 56, "Poista", "#4a4150", "#2a2440", "#fff7e6", function () { if (running) { return; } program.pop(); drawProgram(); }));
+    c.appendChild(makeBtn(898, 418, 136, 56, "Tyhjennä", "#4a4150", "#2a2440", "#fff7e6", function () { if (running) { return; } program = []; drawProgram(); reset(); }));
+    c.appendChild(makeBtn(818, 486, 300, 58, "Mene!", "#2f9e44", "#1e5a28", "#ffffff", run));
+    c.appendChild(makeBtn(700, 552, 96, 44, "Helppo", levelId === "helppo" ? "#ffd264" : "#4a4150", levelId === "helppo" ? "#c9922f" : "#2a2440", levelId === "helppo" ? "#5e3d1c" : "#fff7e6", function () { setLevel("helppo"); }));
+    c.appendChild(makeBtn(812, 552, 90, 44, "Keski", levelId === "keski" ? "#ffd264" : "#4a4150", levelId === "keski" ? "#c9922f" : "#2a2440", levelId === "keski" ? "#5e3d1c" : "#fff7e6", function () { setLevel("keski"); }));
+    c.appendChild(makeBtn(924, 552, 96, 44, "Vaikea", levelId === "vaikea" ? "#ffd264" : "#4a4150", levelId === "vaikea" ? "#c9922f" : "#2a2440", levelId === "vaikea" ? "#5e3d1c" : "#fff7e6", function () { setLevel("vaikea"); }));
+  }
+  function setLevel(id) { levelId = id; C.store.set("ohjaa_level", id); buildControls(); newLevel(); }
+
+  function addCmd(dir) {
+    if (running || won) { return; }
+    if (program.length >= 24) { return; }
+    program.push(dir); AU.play("tap"); drawProgram();
+  }
+  function drawProgram() {
+    var g = $("program"); while (g.firstChild) { g.removeChild(g.firstChild); }
+    var i, perRow = 10, chip = 34, x0 = 644, y0 = 134;
+    for (i = 0; i < program.length; i++) {
+      var col = i % perRow, row = Math.floor(i / perRow);
+      var x = x0 + col * chip, y = y0 + row * chip;
+      g.appendChild(C.svg("rect", { x: x - 15, y: y - 15, width: 30, height: 30, rx: 7, fill: "#7cc0ff", stroke: "#3f84c4", "stroke-width": 2 }));
+      var t = C.svg("text", { x: x, y: y + 9, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 26, "font-weight": "800", fill: "#1a3a5a" });
+      t.appendChild(document.createTextNode(ARROW[program[i]])); g.appendChild(t);
+    }
+  }
+
+  function drawBoard() {
+    var lev = G.levelById(levelId);
+    cell = Math.floor(Math.min(AREA.w / lev.cols, AREA.h / lev.rows));
+    if (cell > 100) { cell = 100; }
+    var mw = cell * lev.cols, mh = cell * lev.rows;
+    ox = AREA.x + Math.floor((AREA.w - mw) / 2);
+    oy = AREA.y + Math.floor((AREA.h - mh) / 2);
+    var b = $("board"); while (b.firstChild) { b.removeChild(b.firstChild); }
+    b.appendChild(C.svg("rect", { x: ox - 6, y: oy - 6, width: mw + 12, height: mh + 12, rx: 12, fill: "#241a33" }));
+    var r, c;
+    for (r = 0; r < maze.rows; r++) {
+      for (c = 0; c < maze.cols; c++) {
+        b.appendChild(C.svg("rect", { x: ox + c * cell + 2, y: oy + r * cell + 2, width: cell - 4, height: cell - 4, rx: 8, fill: "#3a3550", stroke: "#4a4150", "stroke-width": 1 }));
+      }
+    }
+    /* obstacles */
+    var i;
+    for (i = 0; i < maze.obstacles.length; i++) {
+      var rk = clone("art-rock");
+      rk.setAttribute("transform", "translate(" + cx(maze.obstacles[i][1]) + "," + cy(maze.obstacles[i][0]) + ") scale(" + (cell * 0.016) + ")");
+      b.appendChild(rk);
+    }
+    /* goal berry */
+    var be = clone("art-berry");
+    be.setAttribute("transform", "translate(" + cx(maze.goal[1]) + "," + cy(maze.goal[0]) + ") scale(" + (cell * 0.019) + ")");
+    b.appendChild(be);
+  }
+  function drawActor() {
+    var g = $("actor"); while (g.firstChild) { g.removeChild(g.firstChild); }
+    var rr = cell * 0.30;
+    g.appendChild(C.svg("circle", { cx: 0, cy: 0, r: rr, fill: "#46c4a8", stroke: "#2e8a76", "stroke-width": Math.max(2, rr * 0.14) }));
+    g.appendChild(C.svg("circle", { cx: -rr * 0.3, cy: -rr * 0.12, r: rr * 0.26, fill: "#fff" }));
+    g.appendChild(C.svg("circle", { cx: rr * 0.34, cy: -rr * 0.12, r: rr * 0.26, fill: "#fff" }));
+    g.appendChild(C.svg("circle", { cx: -rr * 0.26, cy: -rr * 0.1, r: rr * 0.12, fill: "#2a2440" }));
+    g.appendChild(C.svg("circle", { cx: rr * 0.38, cy: -rr * 0.1, r: rr * 0.12, fill: "#2a2440" }));
+    g.appendChild(C.svg("path", { d: "M" + (-rr * 0.26) + " " + (rr * 0.34) + " Q0 " + (rr * 0.58) + " " + (rr * 0.28) + " " + (rr * 0.34), fill: "none", stroke: "#2a2440", "stroke-width": Math.max(2, rr * 0.12) }));
+    placeActor(maze.start[0], maze.start[1]);
+  }
+  function placeActor(r, c) { $("actor").setAttribute("transform", "translate(" + cx(c) + "," + cy(r) + ")"); }
+
+  function reset() { won = false; running = false; placeActor(maze.start[0], maze.start[1]); $("banner").setAttribute("opacity", "0"); }
+
+  function run() {
+    if (running || won || !program.length) { if (!program.length) { AU.play("toks"); } return; }
+    running = true;
+    var res = G.simulate(maze, program), path = res.path, i = 0;
+    function step() {
+      if (i >= path.length) {
+        running = false;
+        if (res.reached) { win(); }
+        else { AU.play("toks"); setText($("banner"), "Melkein!"); flash(); setTimeout(function () { $("banner").setAttribute("opacity", "0"); placeActor(maze.start[0], maze.start[1]); }, 1200); }
+        return;
+      }
+      var p = path[i], prev = i > 0 ? path[i - 1] : p;
+      var moved = (p[0] !== prev[0] || p[1] !== prev[1]);
+      AU.play(moved ? "tap" : "toks");
+      var fx = cx(prev[1]), fy = cy(prev[0]), tx = cx(p[1]), ty = cy(p[0]);
+      A.tween({ duration: 240, from: 0, to: 1, ease: "inOut",
+        onUpdate: function (t) { $("actor").setAttribute("transform", "translate(" + (fx + (tx - fx) * t) + "," + (fy + (ty - fy) * t) + ")"); },
+        onDone: function () { i++; setTimeout(step, 90); } });
+    }
+    step();
+  }
+  function flash() { var b = $("banner"); b.setAttribute("opacity", "1"); b.setAttribute("fill", "#ffd264"); b.setAttribute("transform", "translate(300,300) scale(1) translate(-300,-300)"); }
+
+  function win() {
+    won = true;
+    var b = $("banner"); setText(b, "Hienoa!"); b.setAttribute("fill", "#7dffb0");
+    A.tween({ duration: 500, from: 0, to: 1, ease: "outBack",
+      onUpdate: function (k) { b.setAttribute("opacity", "" + Math.min(1, k)); b.setAttribute("transform", "translate(300,300) scale(" + k + ") translate(-300,-300)"); } });
+    Seik.celebrate(U.pick(["Hienoa!", "Löysit marjan!", "Hyvä ohjelmointi!"]));
+    AU.play("pling");
+  }
+
+  function newLevel() {
+    maze = G.generate(G.levelById(levelId));
+    program = []; won = false; running = false;
+    drawBoard(); drawActor(); drawProgram(); $("banner").setAttribute("opacity", "0");
+  }
+
+  C.ready(function () {
+    C.initStage();
+    AU.setBase("../assets/audio/");
+    AU.setSounds(["tap", "toks", "pling", "success"]);
+    C.addBackButton(); C.addMuteButton();
+    buildPad(); buildControls();
+    newLevel();
+    document.addEventListener("keydown", function (e) {
+      var k = e.keyCode;
+      if (k === 38) { addCmd("up"); e.preventDefault(); }
+      else if (k === 40) { addCmd("down"); e.preventDefault(); }
+      else if (k === 37) { addCmd("left"); e.preventDefault(); }
+      else if (k === 39) { addCmd("right"); e.preventDefault(); }
+      else if (k === 13 || k === 32) { run(); e.preventDefault(); }
+      else if (k === 8) { program.pop(); drawProgram(); e.preventDefault(); }
+    }, false);
+  });
+})();
+</script>
+</body>
+</html>

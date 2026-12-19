@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Väritä numeroilla</title>
+<link rel="stylesheet" href="../seikkailu.css">
+<link rel="icon" type="image/svg+xml" href="../icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+</head>
+<body>
+<div id="stage">
+  <svg id="game" viewBox="0 0 1024 600" width="1024" height="600" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="0" y="0" width="1024" height="600" fill="#2b2140"/>
+    <text x="390" y="44" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="32" font-weight="800" fill="#ffd264">Väritä numeroilla</text>
+
+    <g id="grid"></g>
+    <g id="palette"></g>
+    <g id="controls"></g>
+
+    <text id="banner" x="390" y="300" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="54" font-weight="800" fill="#7dffb0" stroke="#2a2440" stroke-width="3" opacity="0">Valmis!</text>
+  </svg>
+</div>
+
+<script src="../content/logic.js"></script>
+<script src="../engine/core.js"></script>
+<script src="../engine/anim.js"></script>
+<script src="../engine/audio.js"></script>
+<script src="../engine/celebrate.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = Seik.core, A = Seik.anim, AU = Seik.audio;
+  var G = Seik.logic.varinumerot, U = Seik.logic.util;
+
+  function $(id) { return C.$(id); }
+  function setText(el, t) { if (!el) return; if (el.firstChild) el.firstChild.nodeValue = t; else el.appendChild(document.createTextNode(t)); }
+
+  var AREA = { x: 26, y: 70, w: 712, h: 500 };
+  var picIdx = C.store.get("varinumerot_pic", 0);
+  var cur = null, g = null, filled = 0, won = false;
+  var cellEls = [];   /* cellEls[r][c] = {rect,text,v,done} */
+  var ox = 0, oy = 0, cell = 40;
+
+  function pickColor(n) {
+    cur = n;
+    var kids = $("palette").childNodes, i;
+    for (i = 0; i < kids.length; i++) {
+      var sel = kids[i].getAttribute && kids[i].getAttribute("data-n") === String(n);
+      var hl = kids[i].getElementsByTagName ? kids[i].getElementsByTagName("rect")[0] : null;
+      if (hl) { hl.setAttribute("stroke", sel ? "#ffffff" : "#2a2440"); hl.setAttribute("stroke-width", sel ? 6 : 3); }
+    }
+  }
+
+  function buildPalette() {
+    var p = $("palette"); while (p.firstChild) { p.removeChild(p.firstChild); }
+    var i, n, col, y0 = 92, gap = 60;
+    for (i = 0; i < g.colors.length; i++) {
+      (function (n, idx) {
+        col = G.colorOf(n);
+        var grp = C.svg("g", { "class": "hot", "data-n": String(n) });
+        var yy = y0 + idx * gap;
+        grp.appendChild(C.svg("rect", { x: 792, y: yy, width: 150, height: 50, rx: 12, fill: col.hex, stroke: "#2a2440", "stroke-width": 3 }));
+        var numFill = (n === 3 || n === 7 || n === 2) ? "#2a2440" : "#ffffff"; /* readable name on the swatch */
+        grp.appendChild(C.svg("circle", { cx: 817, cy: yy + 25, r: 17, fill: "#ffffff" }));
+        var t = C.svg("text", { x: 817, y: yy + 33, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 24, "font-weight": "800", fill: "#2a2440" });
+        t.appendChild(document.createTextNode(String(n))); grp.appendChild(t);
+        var nm = C.svg("text", { x: 848, y: yy + 33, "font-family": "Comic Sans MS, sans-serif", "font-size": 19, "font-weight": "800", fill: numFill });
+        nm.appendChild(document.createTextNode(col.nimi)); grp.appendChild(nm);
+        var chk = C.svg("text", { x: 960, y: yy + 34, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 28, "font-weight": "800", fill: "#7dffb0", opacity: "0", "data-chk": String(n) });
+        chk.appendChild(document.createTextNode("✓")); grp.appendChild(chk);
+        C.tap(grp, function () { AU.play("tap"); pickColor(n); });
+        p.appendChild(grp);
+      })(g.colors[i], i);
+    }
+  }
+  function markColorDone(n) {
+    var r, c, left = 0;
+    for (r = 0; r < g.h; r++) { for (c = 0; c < g.w; c++) { if (cellEls[r][c] && cellEls[r][c].v === n && !cellEls[r][c].done) { left++; } } }
+    if (left === 0) {
+      var chks = $("palette").getElementsByTagName("text"), i;
+      for (i = 0; i < chks.length; i++) { if (chks[i].getAttribute("data-chk") === String(n)) { chks[i].setAttribute("opacity", "1"); } }
+    }
+  }
+
+  function fillCell(r, c) {
+    if (won) { return; }
+    var e = cellEls[r][c];
+    if (!e || e.done) { return; }
+    if (e.v !== cur) {
+      AU.play("toks");
+      /* small shake */
+      var x0 = ox + c * cell;
+      A.tween({ duration: 180, from: 0, to: 1, ease: "linear",
+        onUpdate: function (t) { e.rect.setAttribute("x", "" + (x0 + Math.sin(t * 18) * 3)); },
+        onDone: function () { e.rect.setAttribute("x", "" + x0); } });
+      return;
+    }
+    e.done = true; filled++;
+    e.rect.setAttribute("fill", G.colorOf(e.v).hex);
+    e.rect.setAttribute("stroke", "#2a2440"); e.rect.setAttribute("stroke-width", 1);
+    if (e.text) { e.text.setAttribute("opacity", "0"); }
+    AU.play("pling");
+    /* pop */
+    (function (rect, bx, by, w) {
+      A.tween({ duration: 180, from: 0, to: 1, ease: "linear",
+        onUpdate: function (t) { var s = 1 + 0.18 * Math.sin(Math.PI * t); rect.setAttribute("transform", "translate(" + (bx + w / 2) + "," + (by + w / 2) + ") scale(" + s + ") translate(" + (-(bx + w / 2)) + "," + (-(by + w / 2)) + ")"); },
+        onDone: function () { rect.setAttribute("transform", ""); } });
+    })(e.rect, ox + c * cell, oy + r * cell, cell);
+    markColorDone(e.v);
+    if (filled >= g.total) { win(); }
+  }
+
+  function win() {
+    won = true;
+    var b = $("banner"); setText(b, "Valmis!");
+    /* clean reveal: fade remaining numbers + grid lines */
+    var r, c;
+    for (r = 0; r < g.h; r++) { for (c = 0; c < g.w; c++) { if (cellEls[r][c] && cellEls[r][c].done) { cellEls[r][c].rect.setAttribute("stroke-width", 0); } } }
+    A.tween({ duration: 500, from: 0, to: 1, ease: "outBack",
+      onUpdate: function (k) { b.setAttribute("opacity", "" + Math.min(1, k)); b.setAttribute("transform", "translate(390,300) scale(" + k + ") translate(-390,-300)"); } });
+    Seik.celebrate(U.pick(["Valmis!", "Kaunis kuva!", "Hienoa väritystä!"]));
+  }
+
+  function draw() {
+    g = G.parse(G.pics[picIdx]);
+    filled = 0; won = false;
+    $("banner").setAttribute("opacity", "0");
+    cell = Math.floor(Math.min(AREA.w / g.w, AREA.h / g.h));
+    if (cell > 62) { cell = 62; }
+    var mw = cell * g.w, mh = cell * g.h;
+    ox = AREA.x + Math.floor((AREA.w - mw) / 2);
+    oy = AREA.y + Math.floor((AREA.h - mh) / 2);
+    var box = $("grid"); while (box.firstChild) { box.removeChild(box.firstChild); }
+    cellEls = [];
+    var r, c;
+    for (r = 0; r < g.h; r++) {
+      cellEls[r] = [];
+      for (c = 0; c < g.w; c++) {
+        var v = g.grid[r][c];
+        if (v === 0) { cellEls[r][c] = null; continue; }
+        var x = ox + c * cell, y = oy + r * cell;
+        var rect = C.svg("rect", { x: x, y: y, width: cell, height: cell, fill: "#efeaf5", stroke: "#b7adcf", "stroke-width": 1 });
+        box.appendChild(rect);
+        var t = C.svg("text", { x: x + cell / 2, y: y + cell / 2 + cell * 0.18, "text-anchor": "middle",
+          "font-family": "Comic Sans MS, sans-serif", "font-size": Math.round(cell * 0.5), "font-weight": "800", fill: "#6a3fa0" });
+        t.appendChild(document.createTextNode(String(v))); box.appendChild(t);
+        var cell_r = r, cell_c = c;
+        (function (rr, cc, rect2) { C.tap(rect2, function () { fillCell(rr, cc); }); })(cell_r, cell_c, rect);
+        cellEls[r][c] = { rect: rect, text: t, v: v, done: false };
+      }
+    }
+    buildPalette();
+    pickColor(g.colors[0]);
+  }
+
+  function buildControls() {
+    var ctr = $("controls"); while (ctr.firstChild) { ctr.removeChild(ctr.firstChild); }
+    var g1 = C.svg("g", { "class": "hot" });
+    g1.appendChild(C.svg("rect", { x: 792, y: 512, width: 210, height: 56, rx: 16, fill: "#ffd264", stroke: "#c9922f", "stroke-width": 4 }));
+    var t = C.svg("text", { x: 897, y: 549, "text-anchor": "middle", "font-family": "Comic Sans MS, sans-serif", "font-size": 24, "font-weight": "800", fill: "#5e3d1c" });
+    t.appendChild(document.createTextNode("Uusi kuva")); g1.appendChild(t);
+    C.tap(g1, function () { AU.play("tap"); picIdx = (picIdx + 1) % G.pics.length; C.store.set("varinumerot_pic", picIdx); draw(); });
+    ctr.appendChild(g1);
+  }
+
+  C.ready(function () {
+    C.initStage();
+    AU.setBase("../assets/audio/");
+    AU.setSounds(["tap", "pling", "toks", "success"]);
+    C.addBackButton(); C.addMuteButton();
+    if (picIdx < 0 || picIdx >= G.pics.length) { picIdx = 0; }
+    buildControls();
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

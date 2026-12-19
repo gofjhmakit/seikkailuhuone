@@ -42,6 +42,11 @@ if (logic.muna && logic.muna.selfTest) { logic.muna.selfTest(ok, eq); }
 if (logic.raketti && logic.raketti.selfTest) { logic.raketti.selfTest(ok, eq); }
 if (logic.ohjaamo && logic.ohjaamo.selfTest) { logic.ohjaamo.selfTest(ok, eq); }
 if (logic.avaruuslento && logic.avaruuslento.selfTest) { logic.avaruuslento.selfTest(ok, eq); }
+if (logic.muisti && logic.muisti.selfTest) { logic.muisti.selfTest(ok, eq); }
+if (logic.sokkelo && logic.sokkelo.selfTest) { logic.sokkelo.selfTest(ok, eq); }
+if (logic.varinumerot && logic.varinumerot.selfTest) { logic.varinumerot.selfTest(ok, eq); }
+if (logic.ohjaa && logic.ohjaa.selfTest) { logic.ohjaa.selfTest(ok, eq); }
+if (logic.juoksu && logic.juoksu.selfTest) { logic.juoksu.selfTest(ok, eq); }
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

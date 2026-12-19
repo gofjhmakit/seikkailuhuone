@@ -867,12 +867,335 @@
     };
   })();
 
+  /* ================= 11 · Muistipeli (memory match) ================= */
+  var muisti = (function () {
+    /* card faces; each id maps to a little inline-SVG creature on the page */
+    var items = ["kissa", "koira", "pollo", "kala", "mehilainen", "sammakko",
+                 "kettu", "karhu", "leijona", "pingviini", "etana", "ankka",
+                 "dino", "raketti", "planeetta", "tulivuori", "tahti", "kukka", "puu", "sieni"];
+    /* difficulty: how many pairs, and the column count for the grid */
+    var levels = [
+      { id: "helppo", pairs: 6, cols: 4 },   /* 12 cards -> 4 x 3 */
+      { id: "vaikea", pairs: 8, cols: 4 }    /* 16 cards -> 4 x 4 */
+    ];
+    function levelById(id) {
+      for (var i = 0; i < levels.length; i++) { if (levels[i].id === id) { return levels[i]; } }
+      return levels[0];
+    }
+    /* a shuffled deck: `pairs` distinct faces, each appearing exactly twice */
+    function deck(pairs) {
+      var chosen = util.pickDistinct(items, pairs), cards = [], i;
+      for (i = 0; i < chosen.length; i++) { cards.push({ id: chosen[i] }); cards.push({ id: chosen[i] }); }
+      return util.shuffle(cards);
+    }
+    function selfTest(ok, eq) {
+      var i, j, L, d, counts, id, n, k;
+      ok(items.length >= 12, "muisti: enough faces for the hardest level");
+      for (i = 0; i < items.length; i++) {
+        for (j = i + 1; j < items.length; j++) { ok(items[i] !== items[j], "muisti: face ids unique (" + items[i] + ")"); }
+      }
+      for (L = 0; L < levels.length; L++) {
+        ok(levels[L].pairs * 2 <= items.length * 2, "muisti: level fits the face pool " + levels[L].id);
+        for (k = 0; k < 50; k++) {
+          d = deck(levels[L].pairs);
+          eq(d.length, levels[L].pairs * 2, "muisti: deck size " + levels[L].id);
+          counts = {};
+          for (i = 0; i < d.length; i++) {
+            ok(items.indexOf(d[i].id) >= 0, "muisti: card is a known face " + d[i].id);
+            counts[d[i].id] = (counts[d[i].id] || 0) + 1;
+          }
+          n = 0;
+          for (id in counts) { if (counts.hasOwnProperty(id)) { eq(counts[id], 2, "muisti: face appears exactly twice " + id); n++; } }
+          eq(n, levels[L].pairs, "muisti: distinct face count " + levels[L].id);
+        }
+      }
+      eq(levelById("vaikea").pairs, 8, "muisti: levelById");
+      eq(levelById("nope").id, "helppo", "muisti: levelById default");
+    }
+    return { items: items, levels: levels, levelById: levelById, deck: deck, selfTest: selfTest };
+  })();
+
+  /* ================= 12 · Sokkelo (maze) ================= */
+  var sokkelo = (function () {
+    var levels = [
+      { id: "helppo", rows: 6, cols: 9 },
+      { id: "keski", rows: 8, cols: 12 },
+      { id: "vaikea", rows: 10, cols: 15 },
+      { id: "jatti", rows: 12, cols: 19 }
+    ];
+    function levelById(id) { for (var i = 0; i < levels.length; i++) { if (levels[i].id === id) { return levels[i]; } } return levels[0]; }
+    /* perfect maze via iterative recursive-backtracker; rng() -> [0,1) injectable */
+    function generate(rows, cols, rng) {
+      rng = rng || Math.random;
+      var cells = [], r, c;
+      for (r = 0; r < rows; r++) { cells[r] = []; for (c = 0; c < cols; c++) { cells[r][c] = { n: true, e: true, s: true, w: true, v: false }; } }
+      var stack = []; r = 0; c = 0; cells[0][0].v = true; var visited = 1, total = rows * cols;
+      while (visited < total) {
+        var nb = [];
+        if (r > 0 && !cells[r - 1][c].v) { nb.push([r - 1, c, "n", "s"]); }
+        if (c < cols - 1 && !cells[r][c + 1].v) { nb.push([r, c + 1, "e", "w"]); }
+        if (r < rows - 1 && !cells[r + 1][c].v) { nb.push([r + 1, c, "s", "n"]); }
+        if (c > 0 && !cells[r][c - 1].v) { nb.push([r, c - 1, "w", "e"]); }
+        if (nb.length) {
+          var p = nb[Math.floor(rng() * nb.length)];
+          cells[r][c][p[2]] = false; cells[p[0]][p[1]][p[3]] = false;
+          stack.push([r, c]); r = p[0]; c = p[1]; cells[r][c].v = true; visited++;
+        } else { var b = stack.pop(); r = b[0]; c = b[1]; }
+      }
+      return { rows: rows, cols: cols, cells: cells, start: [0, 0], goal: [rows - 1, cols - 1] };
+    }
+    /* can the player step from (r,c) in dir? (wall open AND inside the grid) */
+    function open(maze, r, c, dir) {
+      var cell = maze.cells[r][c];
+      if (dir === "n") { return r > 0 && !cell.n; }
+      if (dir === "s") { return r < maze.rows - 1 && !cell.s; }
+      if (dir === "e") { return c < maze.cols - 1 && !cell.e; }
+      if (dir === "w") { return c > 0 && !cell.w; }
+      return false;
+    }
+    function openCount(maze, r, c) {
+      var n = 0, cell = maze.cells[r][c];
+      if (!cell.n) { n++; } if (!cell.e) { n++; } if (!cell.s) { n++; } if (!cell.w) { n++; }
+      return n;
+    }
+    function selfTest(ok, eq) {
+      function mkrng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+      var L, k, maze, rows, cols, r, c;
+      for (L = 0; L < levels.length; L++) {
+        for (k = 0; k < 15; k++) {
+          rows = levels[L].rows; cols = levels[L].cols;
+          maze = generate(rows, cols, mkrng(L * 100 + k + 1));
+          eq(maze.cells.length, rows, "sokkelo rows " + levels[L].id);
+          eq(maze.cells[0].length, cols, "sokkelo cols " + levels[L].id);
+          var allv = true, openEdges = 0;
+          for (r = 0; r < rows; r++) {
+            for (c = 0; c < cols; c++) {
+              if (!maze.cells[r][c].v) { allv = false; }
+              if (c < cols - 1 && !maze.cells[r][c].e) { openEdges++; }
+              if (r < rows - 1 && !maze.cells[r][c].s) { openEdges++; }
+            }
+          }
+          ok(allv, "sokkelo every cell reached " + levels[L].id);
+          eq(openEdges, rows * cols - 1, "sokkelo is a perfect maze (tree) " + levels[L].id);
+          ok(maze.cells[0][0].n && maze.cells[0][0].w, "sokkelo outer wall at corner intact");
+          /* BFS: goal reachable from start */
+          var seen = {}, q = [[0, 0]], found = false, dirs = [["n", -1, 0], ["s", 1, 0], ["e", 0, 1], ["w", 0, -1]], d, cur, nr, nc, key;
+          seen["0,0"] = 1;
+          while (q.length) {
+            cur = q.shift();
+            if (cur[0] === rows - 1 && cur[1] === cols - 1) { found = true; break; }
+            for (d = 0; d < 4; d++) {
+              if (open(maze, cur[0], cur[1], dirs[d][0])) {
+                nr = cur[0] + dirs[d][1]; nc = cur[1] + dirs[d][2]; key = nr + "," + nc;
+                if (!seen[key]) { seen[key] = 1; q.push([nr, nc]); }
+              }
+            }
+          }
+          ok(found, "sokkelo solvable start->goal " + levels[L].id);
+        }
+      }
+    }
+    return { levels: levels, levelById: levelById, generate: generate, open: open, openCount: openCount, selfTest: selfTest };
+  })();
+
+  /* ================= 13 · Väritä numeroilla (colour by number) ================= */
+  var varinumerot = (function () {
+    /* palette: index 1..8 -> colour + Finnish name. 0 = blank (not part of the picture). */
+    var palette = [
+      { n: 1, hex: "#e03131", nimi: "punainen" },
+      { n: 2, hex: "#f76707", nimi: "oranssi" },
+      { n: 3, hex: "#ffd43b", nimi: "keltainen" },
+      { n: 4, hex: "#2f9e44", nimi: "vihreä" },
+      { n: 5, hex: "#1c7ed6", nimi: "sininen" },
+      { n: 6, hex: "#8a5a2b", nimi: "ruskea" },
+      { n: 7, hex: "#e64980", nimi: "pinkki" },
+      { n: 8, hex: "#343a40", nimi: "musta" }
+    ];
+    /* pictures as rows of digit-strings; each digit is a palette index (0 = empty) */
+    var pics = [
+      /* nature + hearts */
+      { name: "sydän", rows: ["011001100", "111111110", "111111110", "111111110", "011111100", "001111000", "000110000"] },
+      { name: "kukka", rows: ["000777000", "077777700", "077737700", "077777700", "000777000", "000040000", "000040000", "000444000"] },
+      { name: "puu",   rows: ["000444000", "004444400", "044444440", "044444440", "004444400", "000060000", "000060000", "000666000", "000000000"] },
+      { name: "sieni", rows: ["000111000", "011111110", "111101111", "110111011", "000333000", "000333000", "000000000"] },
+      { name: "aurinko", rows: ["000020000", "020000020", "003333300", "033333330", "233333332", "033333330", "003333300", "020000020", "000020000"] },
+      /* food */
+      { name: "omena", rows: ["000060000", "000064400", "011111100", "111111110", "111111110", "111111110", "011111100", "001111000"] },
+      /* animals */
+      { name: "kala",  rows: ["00000000000", "00555555500", "05555555550", "55555555585", "05555555550", "00555555500", "00000000000"] },
+      { name: "ankka", rows: ["00000000000", "00333000000", "03333300000", "23383300000", "03333330000", "03333333300", "03333333300", "00022002000"] },
+      { name: "perhonen", rows: ["00000000000", "07700077000", "77770777700", "07788877000", "77770777700", "07700077000", "00000000000"] },
+      /* dinos */
+      { name: "dino",  rows: ["0044000000000", "0484000000000", "0044000000000", "0044444440000", "0444444444400", "4444444444440", "0444444444444", "0440044004400", "0440044000000"] },
+      /* space */
+      { name: "tähti", rows: ["0003000", "0033300", "0333330", "3333333", "0333330", "0033300", "0003000"] },
+      { name: "raketti", rows: ["000010000", "000111000", "001111100", "001151100", "001111100", "001111100", "001111100", "021111120", "221111122", "000333000", "000030000"] },
+      { name: "planeetta", rows: ["00000000000", "00055550000", "00555555000", "33555555330", "00555555000", "00055550000", "00000000000"] },
+      { name: "kuu",   rows: ["000333000", "003300000", "033000000", "330000000", "330000000", "330000000", "033000000", "003300000", "000333000"] },
+      { name: "timantti", rows: ["000050000", "000555000", "005555500", "055555550", "005555500", "000555000", "000050000"] },
+      /* volcano */
+      { name: "tulivuori", rows: ["00000000000", "00002200000", "00001100000", "00066666000", "00666166600", "06666166660", "66666166666", "00000000000"] }
+    ];
+    function colorOf(n) { for (var i = 0; i < palette.length; i++) { if (palette[i].n === n) { return palette[i]; } } return null; }
+    /* parse a pic into {w,h,grid:[[int]], colors:[n...], total} */
+    function parse(pic) {
+      var grid = [], colors = [], total = 0, r, c, row, v, seen = {};
+      for (r = 0; r < pic.rows.length; r++) {
+        row = [];
+        for (c = 0; c < pic.rows[r].length; c++) {
+          v = pic.rows[r].charAt(c) - 0;
+          row.push(v);
+          if (v > 0) { total++; if (!seen[v]) { seen[v] = 1; colors.push(v); } }
+        }
+        grid.push(row);
+      }
+      colors.sort(function (a, b) { return a - b; });
+      return { name: pic.name, w: pic.rows[0].length, h: pic.rows.length, grid: grid, colors: colors, total: total };
+    }
+    function selfTest(ok, eq) {
+      var i, p, g, c, r, v;
+      ok(pics.length >= 4, "varinumerot: enough pictures");
+      eq(palette.length, 8, "varinumerot: 8 palette colours");
+      for (i = 0; i < palette.length; i++) { ok(/^#[0-9a-f]{6}$/.test(palette[i].hex), "varinumerot: hex " + palette[i].n); }
+      for (i = 0; i < pics.length; i++) {
+        p = pics[i]; g = parse(p);
+        /* every row the same width */
+        for (r = 0; r < p.rows.length; r++) { eq(p.rows[r].length, g.w, "varinumerot: row width " + p.name + " r" + r); }
+        ok(g.total > 0, "varinumerot: picture has cells " + p.name);
+        ok(g.colors.length >= 1, "varinumerot: picture uses colours " + p.name);
+        /* every used colour is a real palette index */
+        for (c = 0; c < g.colors.length; c++) { ok(colorOf(g.colors[c]) !== null, "varinumerot: colour in palette " + g.colors[c]); }
+        /* every digit 0..8 */
+        for (r = 0; r < g.grid.length; r++) { for (v = 0; v < g.grid[r].length; v++) { ok(g.grid[r][v] >= 0 && g.grid[r][v] <= 8, "varinumerot: digit range " + p.name); } }
+      }
+    }
+    return { palette: palette, pics: pics, colorOf: colorOf, parse: parse, selfTest: selfTest };
+  })();
+
+  /* ================= 14 · Ohjaa hirviö (program the creature) ================= */
+  var ohjaa = (function () {
+    var levels = [
+      { id: "helppo", rows: 5, cols: 6, obst: 4 },
+      { id: "keski", rows: 6, cols: 8, obst: 8 },
+      { id: "vaikea", rows: 7, cols: 9, obst: 13 }
+    ];
+    var DELTA = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+    function levelById(id) { for (var i = 0; i < levels.length; i++) { if (levels[i].id === id) { return levels[i]; } } return levels[0]; }
+    function key(r, c) { return r + "," + c; }
+    function reachable(rows, cols, obst, start, goal) {
+      var seen = {}, q = [start], dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]], d, cur, nr, nc, k;
+      seen[key(start[0], start[1])] = 1;
+      while (q.length) {
+        cur = q.shift();
+        if (cur[0] === goal[0] && cur[1] === goal[1]) { return true; }
+        for (d = 0; d < 4; d++) {
+          nr = cur[0] + dirs[d][0]; nc = cur[1] + dirs[d][1]; k = key(nr, nc);
+          if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) { continue; }
+          if (obst[k]) { continue; }
+          if (!seen[k]) { seen[k] = 1; q.push([nr, nc]); }
+        }
+      }
+      return false;
+    }
+    function generate(level, rng) {
+      rng = rng || Math.random;
+      var rows = level.rows, cols = level.cols, start = [0, 0], goal = [rows - 1, cols - 1];
+      var tries, obst, placed, n, r, c, k;
+      for (tries = 0; tries < 200; tries++) {
+        obst = {}; placed = 0;
+        while (placed < level.obst) {
+          r = Math.floor(rng() * rows); c = Math.floor(rng() * cols); k = key(r, c);
+          if ((r === start[0] && c === start[1]) || (r === goal[0] && c === goal[1]) || obst[k]) { continue; }
+          obst[k] = 1; placed++;
+        }
+        if (reachable(rows, cols, obst, start, goal)) {
+          var list = [];
+          for (k in obst) { if (obst.hasOwnProperty(k)) { var p = k.split(","); list.push([+p[0], +p[1]]); } }
+          return { rows: rows, cols: cols, start: start, goal: goal, obst: obst, obstacles: list };
+        }
+      }
+      /* fallback: no obstacles (always solvable) */
+      return { rows: rows, cols: cols, start: start, goal: goal, obst: {}, obstacles: [] };
+    }
+    /* run a program (array of "up"/"down"/"left"/"right"); returns the path + whether the goal was reached */
+    function simulate(maze, program) {
+      var pos = [maze.start[0], maze.start[1]], path = [[pos[0], pos[1]]], i, d, nr, nc;
+      for (i = 0; i < program.length; i++) {
+        d = DELTA[program[i]]; if (!d) { continue; }
+        nr = pos[0] + d[0]; nc = pos[1] + d[1];
+        if (nr >= 0 && nc >= 0 && nr < maze.rows && nc < maze.cols && !maze.obst[key(nr, nc)]) { pos = [nr, nc]; }
+        path.push([pos[0], pos[1]]);
+      }
+      return { path: path, reached: (pos[0] === maze.goal[0] && pos[1] === maze.goal[1]) };
+    }
+    function selfTest(ok, eq) {
+      function mkrng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+      var L, kk, m, i;
+      for (L = 0; L < levels.length; L++) {
+        for (kk = 0; kk < 25; kk++) {
+          m = generate(levels[L], mkrng(L * 1000 + kk + 1));
+          eq(m.rows, levels[L].rows, "ohjaa rows " + levels[L].id);
+          ok(!m.obst[key(0, 0)], "ohjaa start is free " + levels[L].id);
+          ok(!m.obst[key(m.rows - 1, m.cols - 1)], "ohjaa goal is free " + levels[L].id);
+          ok(reachable(m.rows, m.cols, m.obst, m.start, m.goal), "ohjaa generated level is solvable " + levels[L].id);
+        }
+      }
+      /* simulate basics on an empty 3x3 */
+      var flat = { rows: 3, cols: 3, start: [0, 0], goal: [2, 2], obst: {} };
+      var res = simulate(flat, ["right", "right", "down", "down"]);
+      ok(res.reached, "ohjaa simulate reaches goal");
+      eq(res.path.length, 5, "ohjaa path includes start + each step");
+      /* a wall bump keeps position (can't leave the grid) */
+      var r2 = simulate(flat, ["up", "left"]);
+      eq(r2.path[r2.path.length - 1][0], 0, "ohjaa bump into edge stays put (row)");
+      eq(r2.path[r2.path.length - 1][1], 0, "ohjaa bump into edge stays put (col)");
+      /* an obstacle blocks */
+      var blocked = { rows: 3, cols: 3, start: [0, 0], goal: [0, 2], obst: {} }; blocked.obst[key(0, 1)] = 1;
+      ok(!simulate(blocked, ["right", "right"]).reached, "ohjaa obstacle blocks a straight run");
+    }
+    return { levels: levels, levelById: levelById, DELTA: DELTA, reachable: reachable, generate: generate, simulate: simulate, selfTest: selfTest };
+  })();
+
+  /* ================= 15 · Hirviöjuoksu (endless runner) ================= */
+  var juoksu = (function () {
+    var obstacles = [
+      { id: "kivi", w: 46, h: 42 },
+      { id: "kaktus", w: 40, h: 66 },
+      { id: "tukki", w: 66, h: 36 }
+    ];
+    var foods = ["pizza", "hampurilainen", "taco", "karkki"];   /* eating one → fire-breath */
+    var MAX_LIVES = 3;
+    var FIRE_MS = 3600;
+    /* world speed (px/ms) grows gently with distance, capped */
+    function speedFor(d) { var s = 0.26 + d * 0.00008; return s > 0.60 ? 0.60 : s; }
+    /* ms between obstacle spawns shrinks with distance, floored */
+    function spawnGapFor(d) { var g = 1500 - d * 0.20; return g < 640 ? 640 : g; }
+    function foodChance() { return 0.28; }   /* chance a spawn is food instead of an obstacle */
+    function pickObstacle(roll) { return obstacles[Math.floor((roll == null ? Math.random() : roll) * obstacles.length)]; }
+    function selfTest(ok, eq) {
+      var d;
+      ok(speedFor(0) < 0.32, "juoksu: starts gentle");
+      for (d = 0; d < 60000; d += 800) {
+        ok(speedFor(d + 800) >= speedFor(d), "juoksu: speed never drops @" + d);
+        ok(spawnGapFor(d + 800) <= spawnGapFor(d), "juoksu: spawn gap never grows @" + d);
+        ok(speedFor(d) <= 0.60 && spawnGapFor(d) >= 640, "juoksu: difficulty capped @" + d);
+      }
+      ok(obstacles.length >= 3 && foods.length >= 4, "juoksu: enough variety");
+      ok(foodChance() > 0 && foodChance() < 1, "juoksu: food chance valid");
+      var i; for (i = 0; i < 50; i++) { ok(pickObstacle(i / 50).id !== undefined, "juoksu: pickObstacle ok"); }
+      ok(FIRE_MS > 1000 && MAX_LIVES >= 3, "juoksu: fire + lives sane");
+    }
+    return { obstacles: obstacles, foods: foods, MAX_LIVES: MAX_LIVES, FIRE_MS: FIRE_MS,
+      speedFor: speedFor, spawnGapFor: spawnGapFor, foodChance: foodChance, pickObstacle: pickObstacle, selfTest: selfTest };
+  })();
+
   var logic = {
-    version: "1.2.0",
+    version: "1.7.0",
     util: util,
     tulivuori: tulivuori, muna: muna, luut: luut, tahdet: tahdet,
     taikapata: taikapata, salahuone: salahuone, raketti: raketti,
-    hirviopaja: hirviopaja, ohjaamo: ohjaamo, avaruuslento: avaruuslento
+    hirviopaja: hirviopaja, ohjaamo: ohjaamo, avaruuslento: avaruuslento,
+    muisti: muisti, sokkelo: sokkelo, varinumerot: varinumerot, ohjaa: ohjaa, juoksu: juoksu
   };
   return logic;
 });
