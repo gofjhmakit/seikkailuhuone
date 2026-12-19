@@ -41,7 +41,7 @@
     <g id="fx"></g>
 
     <!-- HUD -->
-    <text id="distText" x="30" y="46" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffd264">0 m</text>
+    <text id="distText" x="296" y="46" font-family="Comic Sans MS, sans-serif" font-size="30" font-weight="800" fill="#ffd264">0 m</text>
     <g id="hearts"></g>
     <text id="hint" x="512" y="584" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="20" font-weight="800" fill="#cfd3f2">Napauta = hyppy &middot; ilmassa toinen napautus = voltti</text>
     <text id="banner" x="512" y="200" text-anchor="middle" font-family="Comic Sans MS, sans-serif" font-size="46" font-weight="800" fill="#ff8a4c" stroke="#2a2440" stroke-width="3" opacity="0">HUPS!</text>
@@ -543,7 +543,7 @@
     var g = $("hearts"); while (g.firstChild) { g.removeChild(g.firstChild); }
     var i; for (i = 0; i < G.MAX_LIVES; i++) {
       var h = clone("art-heart");
-      var w = C.svg("g", { transform: "translate(" + (900 + i * 42) + ",40) scale(0.62)", opacity: i < lives ? 1 : 0.22 });
+      var w = C.svg("g", { transform: "translate(" + (812 + i * 42) + ",40) scale(0.62)", opacity: i < lives ? 1 : 0.22 });
       w.appendChild(h); g.appendChild(w);
     }
   }
