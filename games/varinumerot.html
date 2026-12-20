@@ -146,7 +146,13 @@
           "font-family": "Comic Sans MS, sans-serif", "font-size": Math.round(cell * 0.5), "font-weight": "800", fill: "#6a3fa0" });
         t.appendChild(document.createTextNode(String(v))); box.appendChild(t);
         var cell_r = r, cell_c = c;
-        (function (rr, cc, rect2) { C.tap(rect2, function () { fillCell(rr, cc); }); })(cell_r, cell_c, rect);
+        /* the number sits on top of the square and would otherwise swallow taps
+           aimed right at the digit, so give the number the same tap as the square */
+        (function (rr, cc, rect2, text2) {
+          var hit = function () { fillCell(rr, cc); };
+          C.tap(rect2, hit);
+          C.tap(text2, hit);
+        })(cell_r, cell_c, rect, t);
         cellEls[r][c] = { rect: rect, text: t, v: v, done: false };
       }
     }
